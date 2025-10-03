@@ -185,6 +185,9 @@ class GeckoDiscordBot {
         case 'status':
           await this.handleStatusCommand(interaction);
           break;
+        case 'test-channels':
+          await this.handleTestChannelsCommand(interaction);
+          break;
           
           default:
             await interaction.reply({ content: '❌ Unknown command!', ephemeral: true });
@@ -400,7 +403,11 @@ class GeckoDiscordBot {
       
       new SlashCommandBuilder()
         .setName('status')
-        .setDescription('Get CoinGecko API status and rate limit info')
+        .setDescription('Get CoinGecko API status and rate limit info'),
+      
+      new SlashCommandBuilder()
+        .setName('test-channels')
+        .setDescription('Test channel access and permissions')
     ];
 
       const rest = new REST({ version: '10' }).setToken(config.discord.token);
@@ -1707,6 +1714,58 @@ class GeckoDiscordBot {
       await interaction.editReply({ embeds: [embed] });
     } catch (error) {
       await interaction.editReply('❌ An error occurred while checking API status.');
+    }
+  }
+
+  async handleTestChannelsCommand(interaction) {
+    await interaction.deferReply();
+
+    try {
+      const channels = {
+        main: config.discord.channelId,
+        trending: config.discord.channels.trending,
+        gainers: config.discord.channels.gainers,
+        fearGreed: config.discord.channels.fearGreed,
+        dominance: config.discord.channels.dominance
+      };
+
+      const embed = new EmbedBuilder()
+        .setTitle('🔍 Channel Access Test')
+        .setDescription('Testing bot access to all configured channels')
+        .setColor('#0099ff')
+        .setTimestamp();
+
+      for (const [name, channelId] of Object.entries(channels)) {
+        const channel = this.client.channels.cache.get(channelId);
+        
+        if (channel) {
+          try {
+            // Test if we can send a message
+            await channel.send('🧪 Test message from `/test-channels` command');
+            embed.addFields({
+              name: `${name.charAt(0).toUpperCase() + name.slice(1)} Channel`,
+              value: `✅ **Accessible**\n<#${channelId}>\nPermissions: OK`,
+              inline: true
+            });
+          } catch (error) {
+            embed.addFields({
+              name: `${name.charAt(0).toUpperCase() + name.slice(1)} Channel`,
+              value: `❌ **Permission Error**\n<#${channelId}>\nError: ${error.message}`,
+              inline: true
+            });
+          }
+        } else {
+          embed.addFields({
+            name: `${name.charAt(0).toUpperCase() + name.slice(1)} Channel`,
+            value: `⚠️ **Channel Not Found**\nID: ${channelId}`,
+            inline: true
+          });
+        }
+      }
+
+      await interaction.editReply({ embeds: [embed] });
+    } catch (error) {
+      await interaction.editReply('❌ An error occurred while testing channels.');
     }
   }
 
