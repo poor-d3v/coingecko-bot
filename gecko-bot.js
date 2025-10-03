@@ -15,7 +15,13 @@ try {
     discord: {
       token: process.env.DISCORD_TOKEN,
       channelId: process.env.DISCORD_CHANNEL_ID,
-      clientId: process.env.DISCORD_CLIENT_ID
+    clientId: process.env.DISCORD_CLIENT_ID,
+    channels: {
+      trending: process.env.DISCORD_TRENDING_CHANNEL_ID || process.env.DISCORD_CHANNEL_ID,
+      gainers: process.env.DISCORD_GAINERS_CHANNEL_ID || process.env.DISCORD_CHANNEL_ID,
+      fearGreed: process.env.DISCORD_FEAR_GREED_CHANNEL_ID || process.env.DISCORD_CHANNEL_ID,
+      dominance: process.env.DISCORD_DOMINANCE_CHANNEL_ID || process.env.DISCORD_CHANNEL_ID
+    }
     },
     coingecko: {
       mcpUrl: 'https://mcp.api.coingecko.com/mcp'
@@ -56,9 +62,11 @@ class GeckoDiscordBot {
     this.channel = null;
     this.apiQueue = [];
     this.isProcessingQueue = false;
-    
+    this.scheduledPosts = new Map();
+
     this.setupEventHandlers();
     this.setupHttpServer();
+    this.setupScheduledPosts();
   }
 
   setupEventHandlers() {
@@ -1702,6 +1710,215 @@ class GeckoDiscordBot {
     }
   }
 
+  setupScheduledPosts() {
+    // Schedule trending posts every 8 hours
+    const trendingJob = cron.schedule('0 */8 * * *', async () => {
+      await this.postScheduledTrending();
+    }, {
+      scheduled: false,
+      timezone: "UTC"
+    });
+    this.scheduledPosts.set('trending', trendingJob);
+
+    // Schedule gainers posts every 24 hours at 9 AM UTC
+    const gainersJob = cron.schedule('0 9 * * *', async () => {
+      await this.postScheduledGainers();
+    }, {
+      scheduled: false,
+      timezone: "UTC"
+    });
+    this.scheduledPosts.set('gainers', gainersJob);
+
+    // Schedule fear & greed posts every 24 hours at 10 AM UTC
+    const fearGreedJob = cron.schedule('0 10 * * *', async () => {
+      await this.postScheduledFearGreed();
+    }, {
+      scheduled: false,
+      timezone: "UTC"
+    });
+    this.scheduledPosts.set('fearGreed', fearGreedJob);
+
+    // Schedule dominance posts every 24 hours at 11 AM UTC
+    const dominanceJob = cron.schedule('0 11 * * *', async () => {
+      await this.postScheduledDominance();
+    }, {
+      scheduled: false,
+      timezone: "UTC"
+    });
+    this.scheduledPosts.set('dominance', dominanceJob);
+
+    console.log('📅 Scheduled posts configured:');
+    console.log('   • Trending: Every 8 hours');
+    console.log('   • Gainers: Daily at 9:00 AM UTC');
+    console.log('   • Fear & Greed: Daily at 10:00 AM UTC');
+    console.log('   • Dominance: Daily at 11:00 AM UTC');
+  }
+
+  async startScheduledPosts() {
+    for (const [name, job] of this.scheduledPosts) {
+      job.start();
+      console.log(`✅ Started scheduled ${name} posts`);
+    }
+  }
+
+  async stopScheduledPosts() {
+    for (const [name, job] of this.scheduledPosts) {
+      job.stop();
+      console.log(`⏹️ Stopped scheduled ${name} posts`);
+    }
+  }
+
+  // Scheduled Posting Methods
+  async postScheduledTrending() {
+    try {
+      const channelId = config.discord.channels.trending;
+      const channel = this.client.channels.cache.get(channelId);
+      
+      if (!channel) {
+        console.log(`⚠️ Channel ${channelId} not found for trending posts`);
+        return;
+      }
+
+      console.log('📊 Posting scheduled trending update...');
+      const trendingData = await this.getTrendingCoins();
+      
+      if (trendingData && trendingData.length > 0) {
+        const embed = new EmbedBuilder()
+          .setTitle('🔥 Trending Coins (Scheduled Update)')
+          .setDescription('Top trending cryptocurrencies on CoinGecko')
+          .setColor('#ff6b35')
+          .setTimestamp()
+          .setFooter({ text: 'Automatically posted every 8 hours' });
+
+        trendingData.slice(0, 10).forEach((coin, index) => {
+          embed.addFields({
+            name: `${index + 1}. ${coin.name} (${coin.symbol.toUpperCase()})`,
+            value: `Rank: #${coin.market_cap_rank || 'N/A'}\nPrice: $${coin.current_price?.toLocaleString() || 'N/A'}`,
+            inline: true
+          });
+        });
+
+        await channel.send({ embeds: [embed] });
+        console.log('✅ Scheduled trending post sent successfully');
+      }
+    } catch (error) {
+      console.error('❌ Error in scheduled trending post:', error.message);
+    }
+  }
+
+  async postScheduledGainers() {
+    try {
+      const channelId = config.discord.channels.gainers;
+      const channel = this.client.channels.cache.get(channelId);
+      
+      if (!channel) {
+        console.log(`⚠️ Channel ${channelId} not found for gainers posts`);
+        return;
+      }
+
+      console.log('📈 Posting scheduled gainers update...');
+      const gainersData = await this.getTopGainers();
+      
+      if (gainersData && gainersData.length > 0) {
+        const embed = new EmbedBuilder()
+          .setTitle('🚀 Top 24h Gainers (Daily Update)')
+          .setDescription('Biggest price movers in the last 24 hours')
+          .setColor('#00ff00')
+          .setTimestamp()
+          .setFooter({ text: 'Automatically posted daily at 9:00 AM UTC' });
+
+        gainersData.slice(0, 10).forEach((coin, index) => {
+          embed.addFields({
+            name: `${index + 1}. ${coin.name} (${coin.symbol.toUpperCase()})`,
+            value: `$${coin.current_price?.toLocaleString() || 'N/A'} | +${coin.price_change_percentage_24h?.toFixed(2) || 'N/A'}%`,
+            inline: true
+          });
+        });
+
+        await channel.send({ embeds: [embed] });
+        console.log('✅ Scheduled gainers post sent successfully');
+      }
+    } catch (error) {
+      console.error('❌ Error in scheduled gainers post:', error.message);
+    }
+  }
+
+  async postScheduledFearGreed() {
+    try {
+      const channelId = config.discord.channels.fearGreed;
+      const channel = this.client.channels.cache.get(channelId);
+      
+      if (!channel) {
+        console.log(`⚠️ Channel ${channelId} not found for fear & greed posts`);
+        return;
+      }
+
+      console.log('😨 Posting scheduled fear & greed update...');
+      const fearGreedData = await this.getFearGreedIndex();
+      
+      if (fearGreedData) {
+        const embed = new EmbedBuilder()
+          .setTitle('📊 Fear & Greed Index (Daily Update)')
+          .setDescription(`Market sentiment: **${fearGreedData.value_classification}**`)
+          .addFields(
+            { name: 'Current Index', value: `${fearGreedData.value}/100`, inline: true },
+            { name: 'Previous Close', value: `${fearGreedData.previous_close}/100`, inline: true },
+            { name: '1 Week Ago', value: `${fearGreedData.timestamp}/100`, inline: true }
+          )
+          .setColor(this.getFearGreedColor(fearGreedData.value))
+          .setTimestamp()
+          .setFooter({ text: 'Automatically posted daily at 10:00 AM UTC' });
+
+        await channel.send({ embeds: [embed] });
+        console.log('✅ Scheduled fear & greed post sent successfully');
+      }
+    } catch (error) {
+      console.error('❌ Error in scheduled fear & greed post:', error.message);
+    }
+  }
+
+  async postScheduledDominance() {
+    try {
+      const channelId = config.discord.channels.dominance;
+      const channel = this.client.channels.cache.get(channelId);
+      
+      if (!channel) {
+        console.log(`⚠️ Channel ${channelId} not found for dominance posts`);
+        return;
+      }
+
+      console.log('👑 Posting scheduled dominance update...');
+      const globalData = await this.getGlobalMarketData();
+      
+      if (globalData) {
+        const embed = new EmbedBuilder()
+          .setTitle('👑 Market Dominance (Daily Update)')
+          .setDescription('Bitcoin and Ethereum market dominance')
+          .addFields(
+            { name: 'Bitcoin Dominance', value: `${globalData.market_cap_percentage?.btc?.toFixed(2) || 'N/A'}%`, inline: true },
+            { name: 'Ethereum Dominance', value: `${globalData.market_cap_percentage?.eth?.toFixed(2) || 'N/A'}%`, inline: true },
+            { name: 'Total Market Cap', value: `$${(globalData.total_market_cap?.usd / 1e12)?.toFixed(2) || 'N/A'}T`, inline: true }
+          )
+          .setColor('#f7931a')
+          .setTimestamp()
+          .setFooter({ text: 'Automatically posted daily at 11:00 AM UTC' });
+
+        await channel.send({ embeds: [embed] });
+        console.log('✅ Scheduled dominance post sent successfully');
+      }
+    } catch (error) {
+      console.error('❌ Error in scheduled dominance post:', error.message);
+    }
+  }
+
+  getFearGreedColor(value) {
+    if (value >= 75) return '#ff0000'; // Extreme Greed - Red
+    if (value >= 55) return '#ff8800'; // Greed - Orange
+    if (value >= 45) return '#ffff00'; // Neutral - Yellow
+    if (value >= 25) return '#00ff00'; // Fear - Green
+    return '#0000ff'; // Extreme Fear - Blue
+  }
+
   async start() {
     try {
       await this.client.login(config.discord.token);
@@ -1716,6 +1933,9 @@ class GeckoDiscordBot {
           }
         }
       }, 3000);
+      
+      // Start scheduled posts
+      this.startScheduledPosts();
       
     } catch (error) {
       console.error('❌ Failed to start Gecko Bot:', error);
