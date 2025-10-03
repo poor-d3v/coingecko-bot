@@ -153,10 +153,30 @@ class GeckoDiscordBot {
             await this.handlePerformanceCommand(interaction);
             break;
           
-          // Comparison Commands
-          case 'compare':
-            await this.handleCompareCommand(interaction);
-            break;
+        // Comparison Commands
+        case 'compare':
+          await this.handleCompareCommand(interaction);
+          break;
+        
+        // Advanced MCP Commands
+        case 'nft':
+          await this.handleNFTCommand(interaction);
+          break;
+        case 'defi':
+          await this.handleDeFiCommand(interaction);
+          break;
+        case 'pools':
+          await this.handlePoolsCommand(interaction);
+          break;
+        case 'derivatives':
+          await this.handleDerivativesCommand(interaction);
+          break;
+        case 'exchange-rates':
+          await this.handleExchangeRatesCommand(interaction);
+          break;
+        case 'status':
+          await this.handleStatusCommand(interaction);
+          break;
           
           default:
             await interaction.reply({ content: '❌ Unknown command!', ephemeral: true });
@@ -343,7 +363,36 @@ class GeckoDiscordBot {
         .addStringOption(option =>
           option.setName('coin2')
             .setDescription('Second cryptocurrency')
-            .setRequired(true))
+            .setRequired(true)),
+      
+      // Advanced MCP Commands
+      new SlashCommandBuilder()
+        .setName('nft')
+        .setDescription('Get NFT collection data')
+        .addStringOption(option =>
+          option.setName('collection')
+            .setDescription('NFT collection name or ID')
+            .setRequired(true)),
+      
+      new SlashCommandBuilder()
+        .setName('defi')
+        .setDescription('Get DeFi protocol information'),
+      
+      new SlashCommandBuilder()
+        .setName('pools')
+        .setDescription('Get DEX liquidity pools information'),
+      
+      new SlashCommandBuilder()
+        .setName('derivatives')
+        .setDescription('Get cryptocurrency derivatives data'),
+      
+      new SlashCommandBuilder()
+        .setName('exchange-rates')
+        .setDescription('Get cryptocurrency exchange rates'),
+      
+      new SlashCommandBuilder()
+        .setName('status')
+        .setDescription('Get CoinGecko API status and rate limit info')
     ];
 
       const rest = new REST({ version: '10' }).setToken(config.discord.token);
@@ -716,6 +765,120 @@ class GeckoDiscordBot {
     }
   }
 
+  // Advanced MCP API Methods
+  async getNFTCollection(collectionId) {
+    try {
+      const response = await axios.get(`https://api.coingecko.com/api/v3/nfts/${collectionId}`, {
+        timeout: 15000,
+        headers: {
+          'Accept': 'application/json',
+          'User-Agent': 'GeckoDiscordBot/1.0'
+        }
+      });
+
+      return response.data;
+    } catch (error) {
+      if (error.response?.status === 429) {
+        console.log('⚠️ Rate limited by CoinGecko API, please try again later');
+        return null;
+      }
+      console.error('❌ Error fetching NFT collection:', error.message);
+      return null;
+    }
+  }
+
+  async getDeFiProtocols() {
+    try {
+      const response = await axios.get('https://api.coingecko.com/api/v3/coins/markets', {
+        timeout: 15000,
+        headers: {
+          'Accept': 'application/json',
+          'User-Agent': 'GeckoDiscordBot/1.0'
+        },
+        params: {
+          vs_currency: 'usd',
+          category: 'defi',
+          order: 'market_cap_desc',
+          per_page: 10,
+          page: 1
+        }
+      });
+
+      return response.data || [];
+    } catch (error) {
+      if (error.response?.status === 429) {
+        console.log('⚠️ Rate limited by CoinGecko API, please try again later');
+        return [];
+      }
+      console.error('❌ Error fetching DeFi protocols:', error.message);
+      return [];
+    }
+  }
+
+  async getDerivativesData() {
+    try {
+      const response = await axios.get('https://api.coingecko.com/api/v3/derivatives', {
+        timeout: 15000,
+        headers: {
+          'Accept': 'application/json',
+          'User-Agent': 'GeckoDiscordBot/1.0'
+        }
+      });
+
+      return response.data || [];
+    } catch (error) {
+      if (error.response?.status === 429) {
+        console.log('⚠️ Rate limited by CoinGecko API, please try again later');
+        return [];
+      }
+      console.error('❌ Error fetching derivatives data:', error.message);
+      return [];
+    }
+  }
+
+  async getExchangeRates() {
+    try {
+      const response = await axios.get('https://api.coingecko.com/api/v3/exchange_rates', {
+        timeout: 15000,
+        headers: {
+          'Accept': 'application/json',
+          'User-Agent': 'GeckoDiscordBot/1.0'
+        }
+      });
+
+      return response.data?.rates;
+    } catch (error) {
+      if (error.response?.status === 429) {
+        console.log('⚠️ Rate limited by CoinGecko API, please try again later');
+        return null;
+      }
+      console.error('❌ Error fetching exchange rates:', error.message);
+      return null;
+    }
+  }
+
+  async getAPIStatus() {
+    try {
+      const response = await axios.get('https://api.coingecko.com/api/v3/ping', {
+        timeout: 10000,
+        headers: {
+          'Accept': 'application/json',
+          'User-Agent': 'GeckoDiscordBot/1.0'
+        }
+      });
+
+      return {
+        status: response.status === 200 ? 'online' : 'offline',
+        responseTime: Date.now() - response.config.metadata?.startTime || 0
+      };
+    } catch (error) {
+      return {
+        status: 'offline',
+        error: error.message
+      };
+    }
+  }
+
   async handleHelpCommand(interaction) {
     const embed1 = new EmbedBuilder()
       .setTitle('🦎 Gecko Bot Commands - Part 1')
@@ -760,6 +923,14 @@ class GeckoDiscordBot {
         
         { name: '🔍 **Comparison**', value: 'Compare cryptocurrencies', inline: false },
         { name: '/compare <coin1> <coin2>', value: 'Compare two coins', inline: true },
+        
+        { name: '🚀 **Advanced MCP Commands**', value: 'Powerful CoinGecko features', inline: false },
+        { name: '/nft <collection>', value: 'Get NFT collection data', inline: true },
+        { name: '/defi', value: 'Top DeFi protocols', inline: true },
+        { name: '/pools', value: 'DEX pools (Pro feature)', inline: true },
+        { name: '/derivatives', value: 'Cryptocurrency derivatives', inline: true },
+        { name: '/exchange-rates', value: 'Exchange rates', inline: true },
+        { name: '/status', value: 'API status & rate limits', inline: true },
         
         { name: '💡 **Tips**', value: 'Getting the most out of your bot', inline: false },
         { name: 'Coin Names', value: 'Use lowercase names like "bitcoin", "ethereum"', inline: true },
@@ -1349,6 +1520,186 @@ class GeckoDiscordBot {
       .setTimestamp();
 
     await interaction.editReply({ embeds: [embed] });
+  }
+
+  // Advanced MCP Command Handlers
+  async handleNFTCommand(interaction) {
+    const collection = interaction.options.getString('collection');
+    
+    await interaction.deferReply();
+
+    try {
+      const nftData = await this.queueApiCall(() => this.getNFTCollection(collection));
+      
+      if (!nftData) {
+        await interaction.editReply(`❌ Could not find NFT collection **${collection}**. Please check the collection name and try again.`);
+        return;
+      }
+
+      const embed = new EmbedBuilder()
+        .setTitle(`🖼️ ${nftData.name || collection}`)
+        .addFields(
+          { name: 'Floor Price', value: `${nftData.floor_price?.usd ? `$${nftData.floor_price.usd}` : 'N/A'}`, inline: true },
+          { name: 'Volume (24h)', value: `${nftData.volume_24h?.usd ? `$${nftData.volume_24h.usd.toLocaleString()}` : 'N/A'}`, inline: true },
+          { name: 'Market Cap', value: `${nftData.market_cap?.usd ? `$${nftData.market_cap.usd.toLocaleString()}` : 'N/A'}`, inline: true },
+          { name: 'Owners', value: `${nftData.number_of_unique_addresses || 'N/A'}`, inline: true },
+          { name: 'Total Supply', value: `${nftData.number_of_unique_addresses || 'N/A'}`, inline: true }
+        )
+        .setColor('#ff69b4')
+        .setTimestamp();
+
+      if (nftData.image?.small) {
+        embed.setThumbnail(nftData.image.small);
+      }
+
+      await interaction.editReply({ embeds: [embed] });
+    } catch (error) {
+      if (error.response?.status === 429) {
+        await interaction.editReply('⚠️ **Rate limited!** Please wait a moment before trying another command.');
+        return;
+      }
+      await interaction.editReply('❌ An error occurred while fetching NFT data. Please try again later.');
+    }
+  }
+
+  async handleDeFiCommand(interaction) {
+    await interaction.deferReply();
+
+    try {
+      const defiProtocols = await this.queueApiCall(() => this.getDeFiProtocols());
+      
+      if (defiProtocols.length === 0) {
+        await interaction.editReply('❌ Could not fetch DeFi protocol data. Please try again later.');
+        return;
+      }
+
+      const embed = new EmbedBuilder()
+        .setTitle('🏦 Top DeFi Protocols')
+        .setDescription('Leading decentralized finance protocols by market cap')
+        .setColor('#00d4aa')
+        .setTimestamp();
+
+      defiProtocols.slice(0, 10).forEach((protocol, index) => {
+        embed.addFields({
+          name: `${index + 1}. ${protocol.name} (${protocol.symbol.toUpperCase()})`,
+          value: `$${protocol.current_price?.toLocaleString() || 'N/A'} | ${protocol.price_change_percentage_24h?.toFixed(2) || 'N/A'}%`,
+          inline: true
+        });
+      });
+
+      await interaction.editReply({ embeds: [embed] });
+    } catch (error) {
+      if (error.response?.status === 429) {
+        await interaction.editReply('⚠️ **Rate limited!** Please wait a moment before trying another command.');
+        return;
+      }
+      await interaction.editReply('❌ An error occurred while fetching DeFi data. Please try again later.');
+    }
+  }
+
+  async handlePoolsCommand(interaction) {
+    await interaction.deferReply();
+
+    await interaction.editReply('🔄 **DEX Pools Command**\n\nThis feature requires CoinGecko Pro API access for full functionality. The free API has limited access to DEX pool data.\n\n**Available with Pro:**\n- Real-time liquidity pool data\n- Pool analytics and metrics\n- Multi-chain DEX support\n- Historical pool data\n\n💡 Consider upgrading to Pro for advanced DeFi features!');
+  }
+
+  async handleDerivativesCommand(interaction) {
+    await interaction.deferReply();
+
+    try {
+      const derivatives = await this.queueApiCall(() => this.getDerivativesData());
+      
+      if (!derivatives || derivatives.length === 0) {
+        await interaction.editReply('❌ Could not fetch derivatives data. Please try again later.');
+        return;
+      }
+
+      const embed = new EmbedBuilder()
+        .setTitle('📈 Cryptocurrency Derivatives')
+        .setDescription('Top cryptocurrency derivatives and futures')
+        .setColor('#9932cc')
+        .setTimestamp();
+
+      derivatives.slice(0, 10).forEach((derivative, index) => {
+        embed.addFields({
+          name: `${index + 1}. ${derivative.market}`,
+          value: `Symbol: ${derivative.symbol || 'N/A'}\nOpen Interest: ${derivative.open_interest?.btc ? `${derivative.open_interest.btc} BTC` : 'N/A'}`,
+          inline: true
+        });
+      });
+
+      await interaction.editReply({ embeds: [embed] });
+    } catch (error) {
+      if (error.response?.status === 429) {
+        await interaction.editReply('⚠️ **Rate limited!** Please wait a moment before trying another command.');
+        return;
+      }
+      await interaction.editReply('❌ An error occurred while fetching derivatives data. Please try again later.');
+    }
+  }
+
+  async handleExchangeRatesCommand(interaction) {
+    await interaction.deferReply();
+
+    try {
+      const rates = await this.queueApiCall(() => this.getExchangeRates());
+      
+      if (!rates) {
+        await interaction.editReply('❌ Could not fetch exchange rates. Please try again later.');
+        return;
+      }
+
+      const embed = new EmbedBuilder()
+        .setTitle('💱 Cryptocurrency Exchange Rates')
+        .setDescription('Current exchange rates against USD')
+        .setColor('#ffd700')
+        .setTimestamp();
+
+      // Show top currencies
+      const topCurrencies = ['btc', 'eth', 'bnb', 'ada', 'sol', 'xrp'];
+      topCurrencies.forEach(currency => {
+        if (rates[currency]) {
+          embed.addFields({
+            name: rates[currency].name,
+            value: `1 ${currency.toUpperCase()} = $${rates[currency].value.toLocaleString()}`,
+            inline: true
+          });
+        }
+      });
+
+      await interaction.editReply({ embeds: [embed] });
+    } catch (error) {
+      if (error.response?.status === 429) {
+        await interaction.editReply('⚠️ **Rate limited!** Please wait a moment before trying another command.');
+        return;
+      }
+      await interaction.editReply('❌ An error occurred while fetching exchange rates. Please try again later.');
+    }
+  }
+
+  async handleStatusCommand(interaction) {
+    await interaction.deferReply();
+
+    try {
+      const status = await this.getAPIStatus();
+      
+      const embed = new EmbedBuilder()
+        .setTitle('🔧 CoinGecko API Status')
+        .addFields(
+          { name: 'API Status', value: status.status === 'online' ? '🟢 Online' : '🔴 Offline', inline: true },
+          { name: 'Response Time', value: `${status.responseTime || 0}ms`, inline: true },
+          { name: 'Rate Limiting', value: '⚠️ Using Free Tier\nLimited to 30 calls/min', inline: true },
+          { name: 'Current Delay', value: '15 seconds between calls', inline: true },
+          { name: 'Queue Status', value: `${this.apiQueue.length} requests queued`, inline: true },
+          { name: 'Uptime', value: `${Math.floor(process.uptime() / 3600)}h ${Math.floor((process.uptime() % 3600) / 60)}m`, inline: true }
+        )
+        .setColor(status.status === 'online' ? '#00ff00' : '#ff0000')
+        .setTimestamp();
+
+      await interaction.editReply({ embeds: [embed] });
+    } catch (error) {
+      await interaction.editReply('❌ An error occurred while checking API status.');
+    }
   }
 
   async start() {
