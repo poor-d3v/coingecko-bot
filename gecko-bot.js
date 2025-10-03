@@ -24,7 +24,7 @@ try {
       prefix: process.env.BOT_PREFIX || '!',
       checkIntervalMinutes: parseInt(process.env.CHECK_INTERVAL_MINUTES) || 15,
       enableLogging: true,
-      apiDelay: 1000 // 1 second delay between API calls
+      apiDelay: 15000 // 15 second delay between API calls
     }
   };
   
