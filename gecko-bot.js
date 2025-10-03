@@ -680,9 +680,9 @@ class GeckoDiscordBot {
   }
 
   async handleHelpCommand(interaction) {
-    const embed = new EmbedBuilder()
-      .setTitle('🦎 Gecko Bot Commands')
-      .setDescription('Here are all the available commands:')
+    const embed1 = new EmbedBuilder()
+      .setTitle('🦎 Gecko Bot Commands - Part 1')
+      .setDescription('Essential cryptocurrency commands:')
       .addFields(
         { name: '📊 **Basic Commands**', value: 'Essential crypto data', inline: false },
         { name: '/price <coin>', value: 'Get current price', inline: true },
@@ -706,8 +706,15 @@ class GeckoDiscordBot {
         { name: '📈 **Categories & Rankings**', value: 'Market movements', inline: false },
         { name: '/gainers', value: 'Top 24h gainers', inline: true },
         { name: '/losers', value: 'Top 24h losers', inline: true },
-        { name: '/category <name>', value: 'Coins by category', inline: true },
-        
+        { name: '/category <name>', value: 'Coins by category', inline: true }
+      )
+      .setColor('#00ff00')
+      .setTimestamp();
+
+    const embed2 = new EmbedBuilder()
+      .setTitle('🦎 Gecko Bot Commands - Part 2')
+      .setDescription('Advanced cryptocurrency analysis:')
+      .addFields(
         { name: '📊 **Historical Data**', value: 'Price history and performance', inline: false },
         { name: '/chart <coin> [days]', value: 'Price chart', inline: true },
         { name: '/ath <coin>', value: 'All-time high', inline: true },
@@ -715,12 +722,17 @@ class GeckoDiscordBot {
         { name: '/performance <coin>', value: 'Performance data', inline: true },
         
         { name: '🔍 **Comparison**', value: 'Compare cryptocurrencies', inline: false },
-        { name: '/compare <coin1> <coin2>', value: 'Compare two coins', inline: true }
+        { name: '/compare <coin1> <coin2>', value: 'Compare two coins', inline: true },
+        
+        { name: '💡 **Tips**', value: 'Getting the most out of your bot', inline: false },
+        { name: 'Coin Names', value: 'Use lowercase names like "bitcoin", "ethereum"', inline: true },
+        { name: 'Categories', value: 'Try "defi", "gaming", "nft", "meme"', inline: true },
+        { name: 'Chart Periods', value: '7, 30, 90, 365 days or "max"', inline: true }
       )
-      .setColor('#00ff00')
+      .setColor('#9932cc')
       .setTimestamp();
 
-    await interaction.reply({ embeds: [embed] });
+    await interaction.reply({ embeds: [embed1, embed2] });
   }
 
   async handlePriceCommand(interaction) {
