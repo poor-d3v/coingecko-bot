@@ -26,10 +26,44 @@ gecko-bot/
 
 Create a `.env` file locally with your Discord credentials:
 ```env
+# Basic Discord Configuration
 DISCORD_TOKEN=your_discord_bot_token_here
 DISCORD_CHANNEL_ID=your_target_channel_id_here
 DISCORD_CLIENT_ID=your_bot_client_id_here
+
+# Scheduled Post Channels (Optional - for separate channels)
+DISCORD_TRENDING_CHANNEL_ID=your_trending_channel_id_here
+DISCORD_GAINERS_CHANNEL_ID=your_gainers_channel_id_here
+DISCORD_FEAR_GREED_CHANNEL_ID=your_fear_greed_channel_id_here
+DISCORD_DOMINANCE_CHANNEL_ID=your_dominance_channel_id_here
 ```
+
+## 🆕 New Features Added
+
+Your Gecko Bot now includes:
+
+### 🤖 **30+ Commands:**
+- Basic: `/price`, `/trending`, `/market`, `/search`
+- Market Data: `/volume`, `/marketcap`, `/supply`, `/rank`
+- Global Market: `/global`, `/fear-greed`, `/dominance`
+- Categories: `/gainers`, `/losers`, `/category`
+- Historical: `/chart`, `/ath`, `/atl`, `/performance`
+- Advanced: `/nft`, `/defi`, `/derivatives`, `/exchange-rates`
+- Utility: `/help`, `/status`, `/test-channels`
+
+### ⏰ **Automatic Scheduled Posts:**
+- **Trending**: Every 8 hours
+- **Gainers**: Daily at 9:00 AM UTC
+- **Fear & Greed**: Daily at 10:00 AM UTC
+- **Dominance**: Daily at 11:00 AM UTC
+
+### 📺 **Separate Channel Support:**
+Configure different channels for each scheduled post type or use the same channel for all.
+
+### 🛡️ **Advanced Rate Limiting:**
+- 15-second delays between API calls
+- Queue system for command processing
+- User-friendly rate limit messages
 
 ## Step 3: Deploy on Render
 
@@ -61,6 +95,14 @@ In the Render dashboard, go to **"Environment"** and add:
 | `DISCORD_CLIENT_ID` | `your_client_id` | Your Discord client ID |
 | `DISCORD_CHANNEL_ID` | `your_channel_id` | Target Discord channel ID |
 | `NODE_ENV` | `production` | Environment setting |
+
+**Optional (for separate scheduled post channels):**
+| Key | Value | Description |
+|-----|-------|-------------|
+| `DISCORD_TRENDING_CHANNEL_ID` | `your_trending_channel_id` | Channel for trending posts (8h) |
+| `DISCORD_GAINERS_CHANNEL_ID` | `your_gainers_channel_id` | Channel for gainers posts (daily 9AM UTC) |
+| `DISCORD_FEAR_GREED_CHANNEL_ID` | `your_fear_greed_channel_id` | Channel for fear & greed posts (daily 10AM UTC) |
+| `DISCORD_DOMINANCE_CHANNEL_ID` | `your_dominance_channel_id` | Channel for dominance posts (daily 11AM UTC) |
 
 ### 3.4 Advanced Settings
 
