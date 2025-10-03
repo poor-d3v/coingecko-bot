@@ -22,8 +22,9 @@ try {
     },
     bot: {
       prefix: process.env.BOT_PREFIX || '!',
-      checkIntervalMinutes: parseInt(process.env.CHECK_INTERVAL_MINUTES) || 10,
-      enableLogging: true
+      checkIntervalMinutes: parseInt(process.env.CHECK_INTERVAL_MINUTES) || 15,
+      enableLogging: true,
+      apiDelay: 1000 // 1 second delay between API calls
     }
   };
   
@@ -49,11 +50,13 @@ class GeckoDiscordBot {
         GatewayIntentBits.MessageContent
       ]
     });
-
+    
     this.trendingCoins = [];
     this.lastUpdate = null;
     this.channel = null;
-
+    this.apiQueue = [];
+    this.isProcessingQueue = false;
+    
     this.setupEventHandlers();
     this.setupHttpServer();
   }
@@ -201,15 +204,15 @@ class GeckoDiscordBot {
           option.setName('coin')
             .setDescription('Cryptocurrency symbol or name')
             .setRequired(true)),
-      
+
       new SlashCommandBuilder()
         .setName('trending')
         .setDescription('Show trending cryptocurrencies'),
-      
+
       new SlashCommandBuilder()
         .setName('market')
         .setDescription('Show top cryptocurrencies by market cap'),
-      
+
       new SlashCommandBuilder()
         .setName('search')
         .setDescription('Search for cryptocurrencies')
@@ -217,7 +220,7 @@ class GeckoDiscordBot {
           option.setName('query')
             .setDescription('Search term')
             .setRequired(true)),
-      
+
       // Market Data Commands
       new SlashCommandBuilder()
         .setName('volume')
@@ -343,8 +346,8 @@ class GeckoDiscordBot {
             .setRequired(true))
     ];
 
-    const rest = new REST({ version: '10' }).setToken(config.discord.token);
-
+      const rest = new REST({ version: '10' }).setToken(config.discord.token);
+      
     try {
       await rest.put(
         Routes.applicationCommands(config.discord.clientId),
@@ -392,7 +395,7 @@ class GeckoDiscordBot {
         // Increase interval temporarily to avoid rate limiting
         this.handleRateLimit();
       } else {
-        console.error('❌ Gecko Bot error updating trending coins:', error.message);
+      console.error('❌ Gecko Bot error updating trending coins:', error.message);
       }
     }
   }
@@ -401,6 +404,40 @@ class GeckoDiscordBot {
     // Skip next few updates to avoid rate limiting
     console.log('🔄 Adjusting update frequency to avoid rate limits');
     // The cron job will continue, but we'll handle 429 errors gracefully
+  }
+
+  // Rate limiting queue system
+  async queueApiCall(apiFunction) {
+    return new Promise((resolve, reject) => {
+      this.apiQueue.push({ apiFunction, resolve, reject });
+      this.processQueue();
+    });
+  }
+
+  async processQueue() {
+    if (this.isProcessingQueue || this.apiQueue.length === 0) {
+      return;
+    }
+
+    this.isProcessingQueue = true;
+
+    while (this.apiQueue.length > 0) {
+      const { apiFunction, resolve, reject } = this.apiQueue.shift();
+      
+      try {
+        const result = await apiFunction();
+        resolve(result);
+      } catch (error) {
+        reject(error);
+      }
+
+      // Wait between API calls to avoid rate limiting
+      if (this.apiQueue.length > 0) {
+        await new Promise(resolve => setTimeout(resolve, config.bot.apiDelay));
+      }
+    }
+
+    this.isProcessingQueue = false;
   }
 
   async getCoinPrice(coinId, currency = 'usd') {
@@ -741,7 +778,7 @@ class GeckoDiscordBot {
     await interaction.deferReply();
 
     const priceData = await this.getCoinPrice(coin);
-    
+
     if (!priceData) {
       await interaction.editReply(`❌ Could not find price data for **${coin}**. Please check the coin name and try again.`);
       return;
@@ -789,7 +826,7 @@ class GeckoDiscordBot {
     await interaction.deferReply();
 
     const topCoins = await this.getTopCoins(10);
-    
+
     if (topCoins.length === 0) {
       await interaction.editReply('❌ Could not fetch market data. Please try again later.');
       return;
@@ -818,7 +855,7 @@ class GeckoDiscordBot {
     await interaction.deferReply();
 
     const results = await this.searchCoins(query);
-    
+
     if (results.length === 0) {
       await interaction.editReply(`❌ No results found for **${query}**. Please try a different search term.`);
       return;
@@ -846,10 +883,20 @@ class GeckoDiscordBot {
     
     await interaction.deferReply();
 
-    const marketData = await this.getCoinMarketData(coin);
-    
-    if (!marketData?.market_data) {
-      await interaction.editReply(`❌ Could not find market data for **${coin}**. Please check the coin name and try again.`);
+    let marketData;
+    try {
+      marketData = await this.queueApiCall(() => this.getCoinMarketData(coin));
+      
+      if (!marketData?.market_data) {
+        await interaction.editReply(`❌ Could not find market data for **${coin}**. Please check the coin name and try again.`);
+        return;
+      }
+    } catch (error) {
+      if (error.response?.status === 429) {
+        await interaction.editReply('⚠️ **Rate limited!** Please wait a moment before trying another command. The bot is being respectful to the API limits.');
+        return;
+      }
+      await interaction.editReply('❌ An error occurred while fetching data. Please try again later.');
       return;
     }
 
@@ -884,7 +931,7 @@ class GeckoDiscordBot {
     const marketCapRank = marketData.market_cap_rank;
     const fullyDilutedValuation = marketData.market_data.fully_diluted_valuation?.usd;
 
-    const embed = new EmbedBuilder()
+      const embed = new EmbedBuilder()
       .setTitle(`💰 ${coin.toUpperCase()} Market Capitalization`)
       .addFields(
         { name: 'Market Cap', value: `$${marketCap?.toLocaleString() || 'N/A'}`, inline: true },
