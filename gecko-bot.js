@@ -80,6 +80,7 @@ class GeckoDiscordBot {
 
       try {
         switch (commandName) {
+          // Basic Commands
           case 'help':
             await this.handleHelpCommand(interaction);
             break;
@@ -95,6 +96,65 @@ class GeckoDiscordBot {
           case 'search':
             await this.handleSearchCommand(interaction);
             break;
+          
+          // Market Data Commands
+          case 'volume':
+            await this.handleVolumeCommand(interaction);
+            break;
+          case 'marketcap':
+            await this.handleMarketCapCommand(interaction);
+            break;
+          case 'supply':
+            await this.handleSupplyCommand(interaction);
+            break;
+          case 'rank':
+            await this.handleRankCommand(interaction);
+            break;
+          case 'exchanges':
+            await this.handleExchangesCommand(interaction);
+            break;
+          
+          // Global Market Commands
+          case 'global':
+            await this.handleGlobalCommand(interaction);
+            break;
+          case 'fear-greed':
+            await this.handleFearGreedCommand(interaction);
+            break;
+          case 'dominance':
+            await this.handleDominanceCommand(interaction);
+            break;
+          
+          // Category Commands
+          case 'gainers':
+            await this.handleGainersCommand(interaction);
+            break;
+          case 'losers':
+            await this.handleLosersCommand(interaction);
+            break;
+          case 'category':
+            await this.handleCategoryCommand(interaction);
+            break;
+          
+          // Historical Data Commands
+          case 'chart':
+            await this.handleChartCommand(interaction);
+            break;
+          case 'ath':
+            await this.handleATHCommand(interaction);
+            break;
+          case 'atl':
+            await this.handleATLCommand(interaction);
+            break;
+          case 'performance':
+            await this.handlePerformanceCommand(interaction);
+            break;
+          
+          // Comparison Commands
+          case 'compare':
+            await this.handleCompareCommand(interaction);
+            break;
+          
           default:
             await interaction.reply({ content: '❌ Unknown command!', ephemeral: true });
         }
@@ -129,6 +189,7 @@ class GeckoDiscordBot {
     console.log('🔄 Registering Gecko Bot slash commands...');
 
     const commands = [
+      // Basic Commands
       new SlashCommandBuilder()
         .setName('help')
         .setDescription('Show all available commands'),
@@ -155,6 +216,130 @@ class GeckoDiscordBot {
         .addStringOption(option =>
           option.setName('query')
             .setDescription('Search term')
+            .setRequired(true)),
+      
+      // Market Data Commands
+      new SlashCommandBuilder()
+        .setName('volume')
+        .setDescription('Get 24h trading volume for a cryptocurrency')
+        .addStringOption(option =>
+          option.setName('coin')
+            .setDescription('Cryptocurrency symbol or name')
+            .setRequired(true)),
+      
+      new SlashCommandBuilder()
+        .setName('marketcap')
+        .setDescription('Get market capitalization for a cryptocurrency')
+        .addStringOption(option =>
+          option.setName('coin')
+            .setDescription('Cryptocurrency symbol or name')
+            .setRequired(true)),
+      
+      new SlashCommandBuilder()
+        .setName('supply')
+        .setDescription('Get circulating and total supply for a cryptocurrency')
+        .addStringOption(option =>
+          option.setName('coin')
+            .setDescription('Cryptocurrency symbol or name')
+            .setRequired(true)),
+      
+      new SlashCommandBuilder()
+        .setName('rank')
+        .setDescription('Get market cap ranking for a cryptocurrency')
+        .addStringOption(option =>
+          option.setName('coin')
+            .setDescription('Cryptocurrency symbol or name')
+            .setRequired(true)),
+      
+      new SlashCommandBuilder()
+        .setName('exchanges')
+        .setDescription('Show top cryptocurrency exchanges'),
+      
+      // Global Market Commands
+      new SlashCommandBuilder()
+        .setName('global')
+        .setDescription('Get global cryptocurrency market data'),
+      
+      new SlashCommandBuilder()
+        .setName('fear-greed')
+        .setDescription('Get current fear & greed index'),
+      
+      new SlashCommandBuilder()
+        .setName('dominance')
+        .setDescription('Get Bitcoin dominance percentage'),
+      
+      // Category Commands
+      new SlashCommandBuilder()
+        .setName('gainers')
+        .setDescription('Show top gainers in the last 24 hours'),
+      
+      new SlashCommandBuilder()
+        .setName('losers')
+        .setDescription('Show top losers in the last 24 hours'),
+      
+      new SlashCommandBuilder()
+        .setName('category')
+        .setDescription('Get cryptocurrencies by category')
+        .addStringOption(option =>
+          option.setName('name')
+            .setDescription('Category name (e.g., defi, gaming, nft)')
+            .setRequired(true)),
+      
+      // Historical Data Commands
+      new SlashCommandBuilder()
+        .setName('chart')
+        .setDescription('Get price chart for a cryptocurrency')
+        .addStringOption(option =>
+          option.setName('coin')
+            .setDescription('Cryptocurrency symbol or name')
+            .setRequired(true))
+        .addStringOption(option =>
+          option.setName('days')
+            .setDescription('Time period for chart')
+            .setRequired(false)
+            .addChoices(
+              { name: '7 days', value: '7' },
+              { name: '30 days', value: '30' },
+              { name: '90 days', value: '90' },
+              { name: '1 year', value: '365' },
+              { name: 'Max', value: 'max' }
+            )),
+      
+      new SlashCommandBuilder()
+        .setName('ath')
+        .setDescription('Get all-time high price and date for a cryptocurrency')
+        .addStringOption(option =>
+          option.setName('coin')
+            .setDescription('Cryptocurrency symbol or name')
+            .setRequired(true)),
+      
+      new SlashCommandBuilder()
+        .setName('atl')
+        .setDescription('Get all-time low price and date for a cryptocurrency')
+        .addStringOption(option =>
+          option.setName('coin')
+            .setDescription('Cryptocurrency symbol or name')
+            .setRequired(true)),
+      
+      new SlashCommandBuilder()
+        .setName('performance')
+        .setDescription('Get performance data for a cryptocurrency')
+        .addStringOption(option =>
+          option.setName('coin')
+            .setDescription('Cryptocurrency symbol or name')
+            .setRequired(true)),
+      
+      // Comparison Commands
+      new SlashCommandBuilder()
+        .setName('compare')
+        .setDescription('Compare two cryptocurrencies')
+        .addStringOption(option =>
+          option.setName('coin1')
+            .setDescription('First cryptocurrency')
+            .setRequired(true))
+        .addStringOption(option =>
+          option.setName('coin2')
+            .setDescription('Second cryptocurrency')
             .setRequired(true))
     ];
 
@@ -298,16 +483,239 @@ class GeckoDiscordBot {
     }
   }
 
+  // Market Data Methods
+  async getCoinMarketData(coinId) {
+    try {
+      const response = await axios.get(`https://api.coingecko.com/api/v3/coins/${coinId}`, {
+        timeout: 15000,
+        headers: {
+          'Accept': 'application/json',
+          'User-Agent': 'GeckoDiscordBot/1.0'
+        }
+      });
+
+      return response.data;
+    } catch (error) {
+      if (error.response?.status === 429) {
+        console.log('⚠️ Rate limited by CoinGecko API, please try again later');
+        return null;
+      }
+      console.error('❌ Error fetching coin market data:', error.message);
+      return null;
+    }
+  }
+
+  async getTopExchanges() {
+    try {
+      const response = await axios.get('https://api.coingecko.com/api/v3/exchanges', {
+        timeout: 15000,
+        headers: {
+          'Accept': 'application/json',
+          'User-Agent': 'GeckoDiscordBot/1.0'
+        },
+        params: {
+          per_page: 10,
+          page: 1
+        }
+      });
+
+      return response.data || [];
+    } catch (error) {
+      if (error.response?.status === 429) {
+        console.log('⚠️ Rate limited by CoinGecko API, please try again later');
+        return [];
+      }
+      console.error('❌ Error fetching exchanges:', error.message);
+      return [];
+    }
+  }
+
+  // Global Market Methods
+  async getGlobalMarketData() {
+    try {
+      const response = await axios.get('https://api.coingecko.com/api/v3/global', {
+        timeout: 15000,
+        headers: {
+          'Accept': 'application/json',
+          'User-Agent': 'GeckoDiscordBot/1.0'
+        }
+      });
+
+      return response.data?.data;
+    } catch (error) {
+      if (error.response?.status === 429) {
+        console.log('⚠️ Rate limited by CoinGecko API, please try again later');
+        return null;
+      }
+      console.error('❌ Error fetching global market data:', error.message);
+      return null;
+    }
+  }
+
+  async getFearGreedIndex() {
+    try {
+      const response = await axios.get('https://api.alternative.me/fng/', {
+        timeout: 15000,
+        headers: {
+          'Accept': 'application/json',
+          'User-Agent': 'GeckoDiscordBot/1.0'
+        }
+      });
+
+      return response.data?.data?.[0];
+    } catch (error) {
+      console.error('❌ Error fetching fear & greed index:', error.message);
+      return null;
+    }
+  }
+
+  // Category Methods
+  async getCoinsByCategory(categoryId) {
+    try {
+      const response = await axios.get('https://api.coingecko.com/api/v3/coins/markets', {
+        timeout: 15000,
+        headers: {
+          'Accept': 'application/json',
+          'User-Agent': 'GeckoDiscordBot/1.0'
+        },
+        params: {
+          vs_currency: 'usd',
+          category: categoryId,
+          order: 'market_cap_desc',
+          per_page: 10,
+          page: 1
+        }
+      });
+
+      return response.data || [];
+    } catch (error) {
+      if (error.response?.status === 429) {
+        console.log('⚠️ Rate limited by CoinGecko API, please try again later');
+        return [];
+      }
+      console.error('❌ Error fetching coins by category:', error.message);
+      return [];
+    }
+  }
+
+  async getTopGainers() {
+    try {
+      const response = await axios.get('https://api.coingecko.com/api/v3/coins/markets', {
+        timeout: 15000,
+        headers: {
+          'Accept': 'application/json',
+          'User-Agent': 'GeckoDiscordBot/1.0'
+        },
+        params: {
+          vs_currency: 'usd',
+          order: 'price_change_percentage_24h_desc',
+          per_page: 10,
+          page: 1
+        }
+      });
+
+      return response.data || [];
+    } catch (error) {
+      if (error.response?.status === 429) {
+        console.log('⚠️ Rate limited by CoinGecko API, please try again later');
+        return [];
+      }
+      console.error('❌ Error fetching top gainers:', error.message);
+      return [];
+    }
+  }
+
+  async getTopLosers() {
+    try {
+      const response = await axios.get('https://api.coingecko.com/api/v3/coins/markets', {
+        timeout: 15000,
+        headers: {
+          'Accept': 'application/json',
+          'User-Agent': 'GeckoDiscordBot/1.0'
+        },
+        params: {
+          vs_currency: 'usd',
+          order: 'price_change_percentage_24h_asc',
+          per_page: 10,
+          page: 1
+        }
+      });
+
+      return response.data || [];
+    } catch (error) {
+      if (error.response?.status === 429) {
+        console.log('⚠️ Rate limited by CoinGecko API, please try again later');
+        return [];
+      }
+      console.error('❌ Error fetching top losers:', error.message);
+      return [];
+    }
+  }
+
+  // Historical Data Methods
+  async getCoinHistory(coinId, days = 30) {
+    try {
+      const response = await axios.get(`https://api.coingecko.com/api/v3/coins/${coinId}/market_chart`, {
+        timeout: 15000,
+        headers: {
+          'Accept': 'application/json',
+          'User-Agent': 'GeckoDiscordBot/1.0'
+        },
+        params: {
+          vs_currency: 'usd',
+          days: days,
+          interval: days <= 1 ? 'hourly' : 'daily'
+        }
+      });
+
+      return response.data;
+    } catch (error) {
+      if (error.response?.status === 429) {
+        console.log('⚠️ Rate limited by CoinGecko API, please try again later');
+        return null;
+      }
+      console.error('❌ Error fetching coin history:', error.message);
+      return null;
+    }
+  }
+
   async handleHelpCommand(interaction) {
     const embed = new EmbedBuilder()
       .setTitle('🦎 Gecko Bot Commands')
       .setDescription('Here are all the available commands:')
       .addFields(
-        { name: '/price <coin>', value: 'Get current price of a cryptocurrency', inline: true },
-        { name: '/trending', value: 'Show trending cryptocurrencies', inline: true },
-        { name: '/market', value: 'Show top cryptocurrencies by market cap', inline: true },
-        { name: '/search <query>', value: 'Search for cryptocurrencies', inline: true },
-        { name: '/help', value: 'Show this help message', inline: true }
+        { name: '📊 **Basic Commands**', value: 'Essential crypto data', inline: false },
+        { name: '/price <coin>', value: 'Get current price', inline: true },
+        { name: '/trending', value: 'Show trending coins', inline: true },
+        { name: '/market', value: 'Top coins by market cap', inline: true },
+        { name: '/search <query>', value: 'Search cryptocurrencies', inline: true },
+        { name: '/help', value: 'Show this help', inline: true },
+        
+        { name: '💰 **Market Data**', value: 'Detailed market information', inline: false },
+        { name: '/volume <coin>', value: '24h trading volume', inline: true },
+        { name: '/marketcap <coin>', value: 'Market capitalization', inline: true },
+        { name: '/supply <coin>', value: 'Circulating supply', inline: true },
+        { name: '/rank <coin>', value: 'Market cap ranking', inline: true },
+        { name: '/exchanges', value: 'Top exchanges', inline: true },
+        
+        { name: '🌍 **Global Market**', value: 'Overall market data', inline: false },
+        { name: '/global', value: 'Global market overview', inline: true },
+        { name: '/fear-greed', value: 'Fear & greed index', inline: true },
+        { name: '/dominance', value: 'Bitcoin dominance', inline: true },
+        
+        { name: '📈 **Categories & Rankings**', value: 'Market movements', inline: false },
+        { name: '/gainers', value: 'Top 24h gainers', inline: true },
+        { name: '/losers', value: 'Top 24h losers', inline: true },
+        { name: '/category <name>', value: 'Coins by category', inline: true },
+        
+        { name: '📊 **Historical Data**', value: 'Price history and performance', inline: false },
+        { name: '/chart <coin> [days]', value: 'Price chart', inline: true },
+        { name: '/ath <coin>', value: 'All-time high', inline: true },
+        { name: '/atl <coin>', value: 'All-time low', inline: true },
+        { name: '/performance <coin>', value: 'Performance data', inline: true },
+        
+        { name: '🔍 **Comparison**', value: 'Compare cryptocurrencies', inline: false },
+        { name: '/compare <coin1> <coin2>', value: 'Compare two coins', inline: true }
       )
       .setColor('#00ff00')
       .setTimestamp();
@@ -416,6 +824,470 @@ class GeckoDiscordBot {
         inline: true
       });
     });
+
+    await interaction.editReply({ embeds: [embed] });
+  }
+
+  // Market Data Command Handlers
+  async handleVolumeCommand(interaction) {
+    const coin = interaction.options.getString('coin').toLowerCase();
+    
+    await interaction.deferReply();
+
+    const marketData = await this.getCoinMarketData(coin);
+    
+    if (!marketData?.market_data) {
+      await interaction.editReply(`❌ Could not find market data for **${coin}**. Please check the coin name and try again.`);
+      return;
+    }
+
+    const volume24h = marketData.market_data.total_volume?.usd;
+    const volumeChange24h = marketData.market_data.total_volume?.usd_change_24h;
+
+    const embed = new EmbedBuilder()
+      .setTitle(`📊 ${coin.toUpperCase()} 24h Trading Volume`)
+      .addFields(
+        { name: '24h Volume', value: `$${volume24h?.toLocaleString() || 'N/A'}`, inline: true },
+        { name: 'Volume Change (24h)', value: `${volumeChange24h?.toFixed(2) || 'N/A'}%`, inline: true }
+      )
+      .setColor('#0066cc')
+      .setTimestamp();
+
+    await interaction.editReply({ embeds: [embed] });
+  }
+
+  async handleMarketCapCommand(interaction) {
+    const coin = interaction.options.getString('coin').toLowerCase();
+    
+    await interaction.deferReply();
+
+    const marketData = await this.getCoinMarketData(coin);
+    
+    if (!marketData?.market_data) {
+      await interaction.editReply(`❌ Could not find market data for **${coin}**. Please check the coin name and try again.`);
+      return;
+    }
+
+    const marketCap = marketData.market_data.market_cap?.usd;
+    const marketCapRank = marketData.market_cap_rank;
+    const fullyDilutedValuation = marketData.market_data.fully_diluted_valuation?.usd;
+
+    const embed = new EmbedBuilder()
+      .setTitle(`💰 ${coin.toUpperCase()} Market Capitalization`)
+      .addFields(
+        { name: 'Market Cap', value: `$${marketCap?.toLocaleString() || 'N/A'}`, inline: true },
+        { name: 'Rank', value: `#${marketCapRank || 'N/A'}`, inline: true },
+        { name: 'Fully Diluted Valuation', value: `$${fullyDilutedValuation?.toLocaleString() || 'N/A'}`, inline: true }
+      )
+      .setColor('#ff9900')
+      .setTimestamp();
+
+    await interaction.editReply({ embeds: [embed] });
+  }
+
+  async handleSupplyCommand(interaction) {
+    const coin = interaction.options.getString('coin').toLowerCase();
+    
+    await interaction.deferReply();
+
+    const marketData = await this.getCoinMarketData(coin);
+    
+    if (!marketData?.market_data) {
+      await interaction.editReply(`❌ Could not find market data for **${coin}**. Please check the coin name and try again.`);
+      return;
+    }
+
+    const circulatingSupply = marketData.market_data.circulating_supply;
+    const totalSupply = marketData.market_data.total_supply;
+    const maxSupply = marketData.market_data.max_supply;
+
+    const embed = new EmbedBuilder()
+      .setTitle(`🪙 ${coin.toUpperCase()} Supply Information`)
+      .addFields(
+        { name: 'Circulating Supply', value: `${circulatingSupply?.toLocaleString() || 'N/A'}`, inline: true },
+        { name: 'Total Supply', value: `${totalSupply?.toLocaleString() || 'N/A'}`, inline: true },
+        { name: 'Max Supply', value: `${maxSupply?.toLocaleString() || 'N/A'}`, inline: true }
+      )
+      .setColor('#9932cc')
+      .setTimestamp();
+
+    await interaction.editReply({ embeds: [embed] });
+  }
+
+  async handleRankCommand(interaction) {
+    const coin = interaction.options.getString('coin').toLowerCase();
+    
+    await interaction.deferReply();
+
+    const marketData = await this.getCoinMarketData(coin);
+    
+    if (!marketData?.market_cap_rank) {
+      await interaction.editReply(`❌ Could not find ranking data for **${coin}**. Please check the coin name and try again.`);
+      return;
+    }
+
+    const rank = marketData.market_cap_rank;
+    const marketCap = marketData.market_data?.market_cap?.usd;
+
+    const embed = new EmbedBuilder()
+      .setTitle(`🏆 ${coin.toUpperCase()} Market Rank`)
+      .addFields(
+        { name: 'Market Cap Rank', value: `#${rank}`, inline: true },
+        { name: 'Market Cap', value: `$${marketCap?.toLocaleString() || 'N/A'}`, inline: true }
+      )
+      .setColor('#ff6b35')
+      .setTimestamp();
+
+    await interaction.editReply({ embeds: [embed] });
+  }
+
+  async handleExchangesCommand(interaction) {
+    await interaction.deferReply();
+
+    const exchanges = await this.getTopExchanges();
+    
+    if (exchanges.length === 0) {
+      await interaction.editReply('❌ Could not fetch exchange data. Please try again later.');
+      return;
+    }
+
+    const embed = new EmbedBuilder()
+      .setTitle('🏦 Top Cryptocurrency Exchanges')
+      .setDescription('Ranked by trust score')
+      .setColor('#0066cc')
+      .setTimestamp();
+
+    exchanges.slice(0, 10).forEach((exchange, index) => {
+      embed.addFields({
+        name: `${index + 1}. ${exchange.name}`,
+        value: `Trust Score: ${exchange.trust_score || 'N/A'} | Country: ${exchange.country || 'N/A'}`,
+        inline: true
+      });
+    });
+
+    await interaction.editReply({ embeds: [embed] });
+  }
+
+  // Global Market Command Handlers
+  async handleGlobalCommand(interaction) {
+    await interaction.deferReply();
+
+    const globalData = await this.getGlobalMarketData();
+    
+    if (!globalData) {
+      await interaction.editReply('❌ Could not fetch global market data. Please try again later.');
+      return;
+    }
+
+    const embed = new EmbedBuilder()
+      .setTitle('🌍 Global Cryptocurrency Market')
+      .addFields(
+        { name: 'Total Market Cap', value: `$${globalData.total_market_cap?.usd?.toLocaleString() || 'N/A'}`, inline: true },
+        { name: 'Total Volume (24h)', value: `$${globalData.total_volume?.usd?.toLocaleString() || 'N/A'}`, inline: true },
+        { name: 'Bitcoin Dominance', value: `${globalData.market_cap_percentage?.btc?.toFixed(2) || 'N/A'}%`, inline: true },
+        { name: 'Ethereum Dominance', value: `${globalData.market_cap_percentage?.eth?.toFixed(2) || 'N/A'}%`, inline: true },
+        { name: 'Active Cryptocurrencies', value: `${globalData.active_cryptocurrencies || 'N/A'}`, inline: true },
+        { name: 'Active Exchanges', value: `${globalData.active_exchanges || 'N/A'}`, inline: true }
+      )
+      .setColor('#00ff00')
+      .setTimestamp();
+
+    await interaction.editReply({ embeds: [embed] });
+  }
+
+  async handleFearGreedCommand(interaction) {
+    await interaction.deferReply();
+
+    const fearGreedData = await this.getFearGreedIndex();
+    
+    if (!fearGreedData) {
+      await interaction.editReply('❌ Could not fetch fear & greed index. Please try again later.');
+      return;
+    }
+
+    const value = parseInt(fearGreedData.value);
+    const classification = fearGreedData.value_classification;
+    
+    let color = '#ff0000'; // Extreme Fear
+    if (value > 25) color = '#ff9900'; // Fear
+    if (value > 45) color = '#ffff00'; // Neutral
+    if (value > 55) color = '#99ff99'; // Greed
+    if (value > 75) color = '#00ff00'; // Extreme Greed
+
+    const embed = new EmbedBuilder()
+      .setTitle('😨💚 Fear & Greed Index')
+      .addFields(
+        { name: 'Current Value', value: `${value}`, inline: true },
+        { name: 'Classification', value: classification, inline: true },
+        { name: 'Last Updated', value: new Date(parseInt(fearGreedData.timestamp) * 1000).toLocaleString(), inline: true }
+      )
+      .setColor(color)
+      .setTimestamp();
+
+    await interaction.editReply({ embeds: [embed] });
+  }
+
+  async handleDominanceCommand(interaction) {
+    await interaction.deferReply();
+
+    const globalData = await this.getGlobalMarketData();
+    
+    if (!globalData?.market_cap_percentage) {
+      await interaction.editReply('❌ Could not fetch dominance data. Please try again later.');
+      return;
+    }
+
+    const btcDominance = globalData.market_cap_percentage.btc;
+    const ethDominance = globalData.market_cap_percentage.eth;
+
+    const embed = new EmbedBuilder()
+      .setTitle('👑 Cryptocurrency Dominance')
+      .addFields(
+        { name: 'Bitcoin Dominance', value: `${btcDominance?.toFixed(2) || 'N/A'}%`, inline: true },
+        { name: 'Ethereum Dominance', value: `${ethDominance?.toFixed(2) || 'N/A'}%`, inline: true },
+        { name: 'Others', value: `${(100 - (btcDominance || 0) - (ethDominance || 0)).toFixed(2)}%`, inline: true }
+      )
+      .setColor('#f7931a')
+      .setTimestamp();
+
+    await interaction.editReply({ embeds: [embed] });
+  }
+
+  // Category Command Handlers
+  async handleGainersCommand(interaction) {
+    await interaction.deferReply();
+
+    const gainers = await this.getTopGainers();
+    
+    if (gainers.length === 0) {
+      await interaction.editReply('❌ Could not fetch top gainers data. Please try again later.');
+      return;
+    }
+
+    const embed = new EmbedBuilder()
+      .setTitle('🚀 Top 24h Gainers')
+      .setDescription('Biggest price increases in the last 24 hours')
+      .setColor('#00ff00')
+      .setTimestamp();
+
+    gainers.slice(0, 10).forEach((coin, index) => {
+      embed.addFields({
+        name: `${index + 1}. ${coin.name} (${coin.symbol.toUpperCase()})`,
+        value: `$${coin.current_price?.toLocaleString() || 'N/A'} | +${coin.price_change_percentage_24h?.toFixed(2) || 'N/A'}%`,
+        inline: true
+      });
+    });
+
+    await interaction.editReply({ embeds: [embed] });
+  }
+
+  async handleLosersCommand(interaction) {
+    await interaction.deferReply();
+
+    const losers = await this.getTopLosers();
+    
+    if (losers.length === 0) {
+      await interaction.editReply('❌ Could not fetch top losers data. Please try again later.');
+      return;
+    }
+
+    const embed = new EmbedBuilder()
+      .setTitle('📉 Top 24h Losers')
+      .setDescription('Biggest price decreases in the last 24 hours')
+      .setColor('#ff0000')
+      .setTimestamp();
+
+    losers.slice(0, 10).forEach((coin, index) => {
+      embed.addFields({
+        name: `${index + 1}. ${coin.name} (${coin.symbol.toUpperCase()})`,
+        value: `$${coin.current_price?.toLocaleString() || 'N/A'} | ${coin.price_change_percentage_24h?.toFixed(2) || 'N/A'}%`,
+        inline: true
+      });
+    });
+
+    await interaction.editReply({ embeds: [embed] });
+  }
+
+  async handleCategoryCommand(interaction) {
+    const categoryName = interaction.options.getString('name').toLowerCase();
+    
+    await interaction.deferReply();
+
+    const coins = await this.getCoinsByCategory(categoryName);
+    
+    if (coins.length === 0) {
+      await interaction.editReply(`❌ Could not find coins in the **${categoryName}** category. Please check the category name and try again.`);
+      return;
+    }
+
+    const embed = new EmbedBuilder()
+      .setTitle(`📂 ${categoryName.toUpperCase()} Category`)
+      .setDescription(`Top cryptocurrencies in the ${categoryName} category`)
+      .setColor('#9932cc')
+      .setTimestamp();
+
+    coins.slice(0, 10).forEach((coin, index) => {
+      embed.addFields({
+        name: `${index + 1}. ${coin.name} (${coin.symbol.toUpperCase()})`,
+        value: `$${coin.current_price?.toLocaleString() || 'N/A'} | ${coin.price_change_percentage_24h?.toFixed(2) || 'N/A'}%`,
+        inline: true
+      });
+    });
+
+    await interaction.editReply({ embeds: [embed] });
+  }
+
+  // Historical Data Command Handlers
+  async handleChartCommand(interaction) {
+    const coin = interaction.options.getString('coin').toLowerCase();
+    const days = interaction.options.getString('days') || '30';
+    
+    await interaction.deferReply();
+
+    const history = await this.getCoinHistory(coin, days);
+    
+    if (!history?.prices) {
+      await interaction.editReply(`❌ Could not fetch chart data for **${coin}**. Please check the coin name and try again.`);
+      return;
+    }
+
+    const prices = history.prices;
+    const currentPrice = prices[prices.length - 1][1];
+    const startPrice = prices[0][1];
+    const priceChange = ((currentPrice - startPrice) / startPrice) * 100;
+
+    const embed = new EmbedBuilder()
+      .setTitle(`📊 ${coin.toUpperCase()} Price Chart (${days} days)`)
+      .addFields(
+        { name: 'Current Price', value: `$${currentPrice?.toLocaleString() || 'N/A'}`, inline: true },
+        { name: 'Price Change', value: `${priceChange?.toFixed(2) || 'N/A'}%`, inline: true },
+        { name: 'Period', value: `${days} days`, inline: true }
+      )
+      .setColor(priceChange >= 0 ? '#00ff00' : '#ff0000')
+      .setTimestamp();
+
+    await interaction.editReply({ embeds: [embed] });
+  }
+
+  async handleATHCommand(interaction) {
+    const coin = interaction.options.getString('coin').toLowerCase();
+    
+    await interaction.deferReply();
+
+    const marketData = await this.getCoinMarketData(coin);
+    
+    if (!marketData?.market_data?.ath) {
+      await interaction.editReply(`❌ Could not find ATH data for **${coin}**. Please check the coin name and try again.`);
+      return;
+    }
+
+    const ath = marketData.market_data.ath.usd;
+    const athDate = new Date(marketData.market_data.ath_date.usd);
+    const currentPrice = marketData.market_data.current_price.usd;
+    const athChange = ((currentPrice - ath) / ath) * 100;
+
+    const embed = new EmbedBuilder()
+      .setTitle(`🏆 ${coin.toUpperCase()} All-Time High`)
+      .addFields(
+        { name: 'ATH Price', value: `$${ath?.toLocaleString() || 'N/A'}`, inline: true },
+        { name: 'ATH Date', value: athDate.toLocaleDateString(), inline: true },
+        { name: 'Current vs ATH', value: `${athChange?.toFixed(2) || 'N/A'}%`, inline: true }
+      )
+      .setColor('#ffd700')
+      .setTimestamp();
+
+    await interaction.editReply({ embeds: [embed] });
+  }
+
+  async handleATLCommand(interaction) {
+    const coin = interaction.options.getString('coin').toLowerCase();
+    
+    await interaction.deferReply();
+
+    const marketData = await this.getCoinMarketData(coin);
+    
+    if (!marketData?.market_data?.atl) {
+      await interaction.editReply(`❌ Could not find ATL data for **${coin}**. Please check the coin name and try again.`);
+      return;
+    }
+
+    const atl = marketData.market_data.atl.usd;
+    const atlDate = new Date(marketData.market_data.atl_date.usd);
+    const currentPrice = marketData.market_data.current_price.usd;
+    const atlChange = ((currentPrice - atl) / atl) * 100;
+
+    const embed = new EmbedBuilder()
+      .setTitle(`📉 ${coin.toUpperCase()} All-Time Low`)
+      .addFields(
+        { name: 'ATL Price', value: `$${atl?.toLocaleString() || 'N/A'}`, inline: true },
+        { name: 'ATL Date', value: atlDate.toLocaleDateString(), inline: true },
+        { name: 'Current vs ATL', value: `+${atlChange?.toFixed(2) || 'N/A'}%`, inline: true }
+      )
+      .setColor('#ff0000')
+      .setTimestamp();
+
+    await interaction.editReply({ embeds: [embed] });
+  }
+
+  async handlePerformanceCommand(interaction) {
+    const coin = interaction.options.getString('coin').toLowerCase();
+    
+    await interaction.deferReply();
+
+    const marketData = await this.getCoinMarketData(coin);
+    
+    if (!marketData?.market_data?.price_change_percentage) {
+      await interaction.editReply(`❌ Could not find performance data for **${coin}**. Please check the coin name and try again.`);
+      return;
+    }
+
+    const performance = marketData.market_data.price_change_percentage;
+
+    const embed = new EmbedBuilder()
+      .setTitle(`📈 ${coin.toUpperCase()} Performance`)
+      .addFields(
+        { name: '1h', value: `${performance['1h']?.toFixed(2) || 'N/A'}%`, inline: true },
+        { name: '24h', value: `${performance['24h']?.toFixed(2) || 'N/A'}%`, inline: true },
+        { name: '7d', value: `${performance['7d']?.toFixed(2) || 'N/A'}%`, inline: true },
+        { name: '14d', value: `${performance['14d']?.toFixed(2) || 'N/A'}%`, inline: true },
+        { name: '30d', value: `${performance['30d']?.toFixed(2) || 'N/A'}%`, inline: true },
+        { name: '1y', value: `${performance['1y']?.toFixed(2) || 'N/A'}%`, inline: true }
+      )
+      .setColor('#9932cc')
+      .setTimestamp();
+
+    await interaction.editReply({ embeds: [embed] });
+  }
+
+  // Comparison Command Handlers
+  async handleCompareCommand(interaction) {
+    const coin1 = interaction.options.getString('coin1').toLowerCase();
+    const coin2 = interaction.options.getString('coin2').toLowerCase();
+    
+    await interaction.deferReply();
+
+    const [data1, data2] = await Promise.all([
+      this.getCoinPrice(coin1),
+      this.getCoinPrice(coin2)
+    ]);
+    
+    if (!data1 || !data2) {
+      await interaction.editReply(`❌ Could not find price data for one or both coins. Please check the coin names and try again.`);
+      return;
+    }
+
+    const embed = new EmbedBuilder()
+      .setTitle(`⚖️ ${coin1.toUpperCase()} vs ${coin2.toUpperCase()}`)
+      .addFields(
+        { name: `${coin1.toUpperCase()} Price`, value: `$${data1.usd?.toLocaleString() || 'N/A'}`, inline: true },
+        { name: `${coin2.toUpperCase()} Price`, value: `$${data2.usd?.toLocaleString() || 'N/A'}`, inline: true },
+        { name: `${coin1.toUpperCase()} 24h Change`, value: `${data1.usd_24h_change?.toFixed(2) || 'N/A'}%`, inline: true },
+        { name: `${coin2.toUpperCase()} 24h Change`, value: `${data2.usd_24h_change?.toFixed(2) || 'N/A'}%`, inline: true },
+        { name: `${coin1.toUpperCase()} 24h Volume`, value: `$${(data1.usd_24h_vol / 1000000)?.toFixed(2) || 'N/A'}M`, inline: true },
+        { name: `${coin2.toUpperCase()} 24h Volume`, value: `$${(data2.usd_24h_vol / 1000000)?.toFixed(2) || 'N/A'}M`, inline: true }
+      )
+      .setColor('#00ff00')
+      .setTimestamp();
 
     await interaction.editReply({ embeds: [embed] });
   }
