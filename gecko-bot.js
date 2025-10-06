@@ -30,7 +30,7 @@ try {
       prefix: process.env.BOT_PREFIX || '!',
       checkIntervalMinutes: parseInt(process.env.CHECK_INTERVAL_MINUTES) || 15,
       enableLogging: true,
-      apiDelay: 15000 // 15 second delay between API calls
+      apiDelay: 2000 // 2 second delay between API calls
     }
   };
   
@@ -482,6 +482,17 @@ class GeckoDiscordBot {
     return new Promise((resolve, reject) => {
       this.apiQueue.push({ apiFunction, resolve, reject });
       this.processQueue();
+      
+      // Add timeout to prevent indefinite waiting
+      setTimeout(() => {
+        if (this.apiQueue.length > 0) {
+          const index = this.apiQueue.findIndex(item => item.resolve === resolve);
+          if (index !== -1) {
+            this.apiQueue.splice(index, 1);
+            reject(new Error('API call timed out after 30 seconds'));
+          }
+        }
+      }, 30000); // 30 second timeout
     });
   }
 
@@ -496,9 +507,11 @@ class GeckoDiscordBot {
       const { apiFunction, resolve, reject } = this.apiQueue.shift();
       
       try {
+        console.log(`🔄 Processing API call in queue (${this.apiQueue.length} remaining)`);
         const result = await apiFunction();
         resolve(result);
       } catch (error) {
+        console.error(`❌ API call failed in queue:`, error.message);
         reject(error);
       }
 
@@ -1252,7 +1265,7 @@ class GeckoDiscordBot {
   async handleFearGreedCommand(interaction) {
     await interaction.deferReply();
 
-    const fearGreedData = await this.getFearGreedIndex();
+    const fearGreedData = await this.queueApiCall(() => this.getFearGreedIndex());
     
     if (!fearGreedData) {
       await interaction.editReply('❌ Could not fetch fear & greed index. Please try again later.');
