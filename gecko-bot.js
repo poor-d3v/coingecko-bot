@@ -28,9 +28,9 @@ try {
     },
     bot: {
       prefix: process.env.BOT_PREFIX || '!',
-      checkIntervalMinutes: parseInt(process.env.CHECK_INTERVAL_MINUTES) || 15,
+      checkIntervalMinutes: parseInt(process.env.CHECK_INTERVAL_MINUTES) || 30,
       enableLogging: true,
-      apiDelay: 2000 // 2 second delay between API calls
+      apiDelay: 5000 // 5 second delay between API calls
     }
   };
   
@@ -63,6 +63,8 @@ class GeckoDiscordBot {
     this.apiQueue = [];
     this.isProcessingQueue = false;
     this.scheduledPosts = new Map();
+    this.apiCallCount = 0;
+    this.lastApiReset = Date.now();
 
     this.setupEventHandlers();
     this.setupHttpServer();
@@ -480,6 +482,20 @@ class GeckoDiscordBot {
   // Rate limiting queue system
   async queueApiCall(apiFunction) {
     return new Promise((resolve, reject) => {
+      // Check if we're approaching rate limits (10 calls per minute for free API)
+      const now = Date.now();
+      const timeSinceReset = now - this.lastApiReset;
+      
+      if (timeSinceReset > 60000) { // Reset counter every minute
+        this.apiCallCount = 0;
+        this.lastApiReset = now;
+      }
+      
+      if (this.apiCallCount >= 8) { // Leave buffer, max 10 per minute
+        reject(new Error('Rate limit reached. Please wait a moment before trying again.'));
+        return;
+      }
+      
       this.apiQueue.push({ apiFunction, resolve, reject });
       this.processQueue();
       
@@ -507,7 +523,8 @@ class GeckoDiscordBot {
       const { apiFunction, resolve, reject } = this.apiQueue.shift();
       
       try {
-        console.log(`🔄 Processing API call in queue (${this.apiQueue.length} remaining)`);
+        console.log(`🔄 Processing API call in queue (${this.apiQueue.length} remaining, ${this.apiCallCount + 1}/10 calls this minute)`);
+        this.apiCallCount++;
         const result = await apiFunction();
         resolve(result);
       } catch (error) {
@@ -1719,14 +1736,20 @@ class GeckoDiscordBot {
 
     try {
       const status = await this.getAPIStatus();
+      const now = Date.now();
+      const timeSinceReset = now - this.lastApiReset;
+      const remainingCalls = Math.max(0, 8 - this.apiCallCount);
+      const nextResetSeconds = Math.ceil((60000 - timeSinceReset) / 1000);
       
       const embed = new EmbedBuilder()
         .setTitle('🔧 CoinGecko API Status')
         .addFields(
           { name: 'API Status', value: status.status === 'online' ? '🟢 Online' : '🔴 Offline', inline: true },
           { name: 'Response Time', value: `${status.responseTime || 0}ms`, inline: true },
-          { name: 'Rate Limiting', value: '⚠️ Using Free Tier\nLimited to 30 calls/min', inline: true },
-          { name: 'Current Delay', value: '15 seconds between calls', inline: true },
+          { name: 'Rate Limiting', value: '⚠️ Using Free Tier\nLimited to 10 calls/min', inline: true },
+          { name: 'Current Delay', value: '5 seconds between calls', inline: true },
+          { name: 'API Calls This Minute', value: `${this.apiCallCount}/8 (${remainingCalls} remaining)`, inline: true },
+          { name: 'Next Reset', value: `${nextResetSeconds}s`, inline: true },
           { name: 'Queue Status', value: `${this.apiQueue.length} requests queued`, inline: true },
           { name: 'Uptime', value: `${Math.floor(process.uptime() / 3600)}h ${Math.floor((process.uptime() % 3600) / 60)}m`, inline: true }
         )
