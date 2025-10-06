@@ -1229,7 +1229,7 @@ class GeckoDiscordBot {
   async handleExchangesCommand(interaction) {
     await interaction.deferReply();
 
-    const exchanges = await this.getTopExchanges();
+    const exchanges = await this.queueApiCall(() => this.getTopExchanges());
     
     if (exchanges.length === 0) {
       await interaction.editReply('❌ Could not fetch exchange data. Please try again later.');
@@ -1257,7 +1257,7 @@ class GeckoDiscordBot {
   async handleGlobalCommand(interaction) {
     await interaction.deferReply();
 
-    const globalData = await this.getGlobalMarketData();
+    const globalData = await this.queueApiCall(() => this.getGlobalMarketData());
     
     if (!globalData) {
       await interaction.editReply('❌ Could not fetch global market data. Please try again later.');
@@ -1315,7 +1315,7 @@ class GeckoDiscordBot {
   async handleDominanceCommand(interaction) {
     await interaction.deferReply();
 
-    const globalData = await this.getGlobalMarketData();
+    const globalData = await this.queueApiCall(() => this.getGlobalMarketData());
     
     if (!globalData?.market_cap_percentage) {
       await interaction.editReply('❌ Could not fetch dominance data. Please try again later.');
@@ -1342,7 +1342,7 @@ class GeckoDiscordBot {
   async handleGainersCommand(interaction) {
     await interaction.deferReply();
 
-    const gainers = await this.getTopGainers();
+    const gainers = await this.queueApiCall(() => this.getTopGainers());
     
     if (gainers.length === 0) {
       await interaction.editReply('❌ Could not fetch top gainers data. Please try again later.');
@@ -1369,7 +1369,7 @@ class GeckoDiscordBot {
   async handleLosersCommand(interaction) {
     await interaction.deferReply();
 
-    const losers = await this.getTopLosers();
+    const losers = await this.queueApiCall(() => this.getTopLosers());
     
     if (losers.length === 0) {
       await interaction.editReply('❌ Could not fetch top losers data. Please try again later.');
@@ -1961,7 +1961,7 @@ class GeckoDiscordBot {
       }
 
       console.log('📊 Posting scheduled trending update...');
-      const trendingData = await this.getTrendingCoins();
+      const trendingData = await this.queueApiCall(() => this.getTrendingCoins());
       
       if (trendingData && trendingData.length > 0) {
         const embed = new EmbedBuilder()
@@ -1998,7 +1998,7 @@ class GeckoDiscordBot {
     }
 
       console.log('📈 Posting scheduled gainers update...');
-      const gainersData = await this.getTopGainers();
+      const gainersData = await this.queueApiCall(() => this.getTopGainers());
       
       if (gainersData && gainersData.length > 0) {
         const embed = new EmbedBuilder()
@@ -2035,7 +2035,7 @@ class GeckoDiscordBot {
       }
 
       console.log('😨 Posting scheduled fear & greed update...');
-      const fearGreedData = await this.getFearGreedIndex();
+      const fearGreedData = await this.queueApiCall(() => this.getFearGreedIndex());
       
       if (fearGreedData) {
       const embed = new EmbedBuilder()
@@ -2069,7 +2069,7 @@ class GeckoDiscordBot {
       }
 
       console.log('👑 Posting scheduled dominance update...');
-      const globalData = await this.getGlobalMarketData();
+      const globalData = await this.queueApiCall(() => this.getGlobalMarketData());
       
       if (globalData) {
         const embed = new EmbedBuilder()
