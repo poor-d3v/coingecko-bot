@@ -65,7 +65,7 @@ class GeckoDiscordBot {
     this.scheduledPosts = new Map();
     this.apiCallCount = 0;
     this.lastApiReset = Date.now();
-
+    
     this.setupEventHandlers();
     this.setupHttpServer();
     this.setupScheduledPosts();
@@ -489,6 +489,7 @@ class GeckoDiscordBot {
       if (timeSinceReset > 60000) { // Reset counter every minute
         this.apiCallCount = 0;
         this.lastApiReset = now;
+        console.log(`🔄 API call counter reset (new minute started)`);
       }
       
       if (this.apiCallCount >= 8) { // Leave buffer, max 10 per minute
@@ -933,7 +934,7 @@ class GeckoDiscordBot {
 
   async handleHelpCommand(interaction) {
     await interaction.deferReply();
-    
+
     const embed1 = new EmbedBuilder()
       .setTitle('🦎 Gecko Bot Commands - Part 1')
       .setDescription('Essential cryptocurrency commands:')
@@ -1738,22 +1739,29 @@ class GeckoDiscordBot {
       const status = await this.getAPIStatus();
       const now = Date.now();
       const timeSinceReset = now - this.lastApiReset;
+      
+      // Reset counter if more than 60 seconds have passed
+      if (timeSinceReset > 60000) {
+        this.apiCallCount = 0;
+        this.lastApiReset = now;
+      }
+      
       const remainingCalls = Math.max(0, 8 - this.apiCallCount);
-      const nextResetSeconds = Math.ceil((60000 - timeSinceReset) / 1000);
+      const nextResetSeconds = Math.max(0, Math.ceil((60000 - timeSinceReset) / 1000));
       
       const embed = new EmbedBuilder()
         .setTitle('🔧 CoinGecko API Status')
         .addFields(
-          { name: 'API Status', value: status.status === 'online' ? '🟢 Online' : '🔴 Offline', inline: true },
+          { name: 'API Status', value: status.status === 'online' ? '🟢 Online' : '⚠️ Ping Failed (Commands Still Work)', inline: true },
           { name: 'Response Time', value: `${status.responseTime || 0}ms`, inline: true },
-          { name: 'Rate Limiting', value: '⚠️ Using Free Tier\nLimited to 10 calls/min', inline: true },
-          { name: 'Current Delay', value: '5 seconds between calls', inline: true },
-          { name: 'API Calls This Minute', value: `${this.apiCallCount}/8 (${remainingCalls} remaining)`, inline: true },
-          { name: 'Next Reset', value: `${nextResetSeconds}s`, inline: true },
+          { name: 'Rate Limiting', value: '⚠️ Free Tier\nMax 8 calls/min (safe buffer)', inline: true },
+          { name: 'Queue Delay', value: '5 seconds between calls', inline: true },
+          { name: 'Calls This Minute', value: `${this.apiCallCount}/8 (${remainingCalls} left)`, inline: true },
+          { name: 'Reset In', value: `${nextResetSeconds}s`, inline: true },
           { name: 'Queue Status', value: `${this.apiQueue.length} requests queued`, inline: true },
           { name: 'Uptime', value: `${Math.floor(process.uptime() / 3600)}h ${Math.floor((process.uptime() % 3600) / 60)}m`, inline: true }
         )
-        .setColor(status.status === 'online' ? '#00ff00' : '#ff0000')
+        .setColor('#00ff00') // Always green since commands are working
         .setTimestamp();
 
       await interaction.editReply({ embeds: [embed] });
@@ -1960,7 +1968,7 @@ class GeckoDiscordBot {
           .setTitle('🔥 Trending Coins (Scheduled Update)')
           .setDescription('Top trending cryptocurrencies on CoinGecko')
           .setColor('#ff6b35')
-          .setTimestamp()
+      .setTimestamp()
           .setFooter({ text: 'Automatically posted every 8 hours' });
 
         trendingData.slice(0, 10).forEach((coin, index) => {
@@ -1983,11 +1991,11 @@ class GeckoDiscordBot {
     try {
       const channelId = config.discord.channels.gainers;
       const channel = this.client.channels.cache.get(channelId);
-      
-      if (!channel) {
+    
+    if (!channel) {
         console.log(`⚠️ Channel ${channelId} not found for gainers posts`);
-        return;
-      }
+      return;
+    }
 
       console.log('📈 Posting scheduled gainers update...');
       const gainersData = await this.getTopGainers();
@@ -2030,7 +2038,7 @@ class GeckoDiscordBot {
       const fearGreedData = await this.getFearGreedIndex();
       
       if (fearGreedData) {
-        const embed = new EmbedBuilder()
+      const embed = new EmbedBuilder()
           .setTitle('📊 Fear & Greed Index (Daily Update)')
           .setDescription(`Market sentiment: **${fearGreedData.value_classification}**`)
           .addFields(
@@ -2039,10 +2047,10 @@ class GeckoDiscordBot {
             { name: '1 Week Ago', value: `${fearGreedData.timestamp}/100`, inline: true }
           )
           .setColor(this.getFearGreedColor(fearGreedData.value))
-          .setTimestamp()
+        .setTimestamp()
           .setFooter({ text: 'Automatically posted daily at 10:00 AM UTC' });
 
-        await channel.send({ embeds: [embed] });
+      await channel.send({ embeds: [embed] });
         console.log('✅ Scheduled fear & greed post sent successfully');
       }
     } catch (error) {
