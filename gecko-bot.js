@@ -185,9 +185,12 @@ class GeckoDiscordBot {
         case 'status':
           await this.handleStatusCommand(interaction);
           break;
-        case 'test-channels':
-          await this.handleTestChannelsCommand(interaction);
-          break;
+          case 'test-channels':
+            await this.handleTestChannelsCommand(interaction);
+            break;
+          case 'test-scheduled':
+            await this.handleTestScheduledCommand(interaction);
+            break;
           
           default:
             await interaction.reply({ content: '❌ Unknown command!', ephemeral: true });
@@ -407,7 +410,11 @@ class GeckoDiscordBot {
       
       new SlashCommandBuilder()
         .setName('test-channels')
-        .setDescription('Test channel access and permissions')
+        .setDescription('Test channel access and permissions'),
+      
+      new SlashCommandBuilder()
+        .setName('test-scheduled')
+        .setDescription('Test scheduled posting functionality')
     ];
 
       const rest = new REST({ version: '10' }).setToken(config.discord.token);
@@ -895,6 +902,8 @@ class GeckoDiscordBot {
   }
 
   async handleHelpCommand(interaction) {
+    await interaction.deferReply();
+    
     const embed1 = new EmbedBuilder()
       .setTitle('🦎 Gecko Bot Commands - Part 1')
       .setDescription('Essential cryptocurrency commands:')
@@ -955,7 +964,7 @@ class GeckoDiscordBot {
       .setColor('#9932cc')
       .setTimestamp();
 
-    await interaction.reply({ embeds: [embed1, embed2] });
+    await interaction.editReply({ embeds: [embed1, embed2] });
   }
 
   async handlePriceCommand(interaction) {
@@ -1769,6 +1778,64 @@ class GeckoDiscordBot {
     }
   }
 
+  async handleTestScheduledCommand(interaction) {
+    await interaction.deferReply();
+
+    try {
+      const embed = new EmbedBuilder()
+        .setTitle('🧪 Scheduled Posts Test')
+        .setDescription('Testing scheduled posting functionality...')
+        .setColor('#00ff00')
+        .setTimestamp();
+
+      // Test trending post
+      try {
+        console.log('🧪 Testing trending scheduled post...');
+        await this.postScheduledTrending();
+        embed.addFields({
+          name: 'Trending Post',
+          value: '✅ **Tested Successfully**\nCheck the trending channel for the post',
+          inline: true
+        });
+      } catch (error) {
+        embed.addFields({
+          name: 'Trending Post',
+          value: `❌ **Error**: ${error.message}`,
+          inline: true
+        });
+      }
+
+      // Test gainers post
+      try {
+        console.log('🧪 Testing gainers scheduled post...');
+        await this.postScheduledGainers();
+        embed.addFields({
+          name: 'Gainers Post',
+          value: '✅ **Tested Successfully**\nCheck the gainers channel for the post',
+          inline: true
+        });
+      } catch (error) {
+        embed.addFields({
+          name: 'Gainers Post',
+          value: `❌ **Error**: ${error.message}`,
+          inline: true
+        });
+      }
+
+      // Show schedule info
+      embed.addFields({
+        name: '📅 Schedule Info',
+        value: `**Current UTC Time:** ${new Date().toISOString()}\n**Next Posts:**\n• Trending: Every 8 hours\n• Gainers: Daily at 09:00 UTC\n• Fear & Greed: Daily at 10:00 UTC\n• Dominance: Daily at 11:00 UTC`,
+        inline: false
+      });
+
+      await interaction.editReply({ embeds: [embed] });
+    } catch (error) {
+      console.error('❌ Error in test-scheduled command:', error);
+      await interaction.editReply('❌ Error testing scheduled posts: ' + error.message);
+    }
+  }
+
   setupScheduledPosts() {
     // Schedule trending posts every 8 hours
     const trendingJob = cron.schedule('0 */8 * * *', async () => {
@@ -1818,6 +1885,14 @@ class GeckoDiscordBot {
       job.start();
       console.log(`✅ Started scheduled ${name} posts`);
     }
+    
+    // Log current time for debugging
+    console.log(`🕐 Current UTC time: ${new Date().toISOString()}`);
+    console.log(`📅 Next scheduled times:`);
+    console.log(`   • Trending: Every 8 hours (00:00, 08:00, 16:00 UTC)`);
+    console.log(`   • Gainers: Daily at 09:00 UTC`);
+    console.log(`   • Fear & Greed: Daily at 10:00 UTC`);
+    console.log(`   • Dominance: Daily at 11:00 UTC`);
   }
 
   async stopScheduledPosts() {
@@ -1831,10 +1906,13 @@ class GeckoDiscordBot {
   async postScheduledTrending() {
     try {
       const channelId = config.discord.channels.trending;
+      console.log(`🔍 Attempting to post trending to channel: ${channelId}`);
+      
       const channel = this.client.channels.cache.get(channelId);
       
       if (!channel) {
         console.log(`⚠️ Channel ${channelId} not found for trending posts`);
+        console.log(`📋 Available channels: ${this.client.channels.cache.map(c => `${c.id} (${c.name})`).join(', ')}`);
         return;
       }
 
