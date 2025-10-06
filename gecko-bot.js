@@ -30,7 +30,7 @@ try {
       prefix: process.env.BOT_PREFIX || '!',
       checkIntervalMinutes: parseInt(process.env.CHECK_INTERVAL_MINUTES) || 30,
       enableLogging: true,
-      apiDelay: 5000 // 5 second delay between API calls
+      apiDelay: 2000 // 2 second delay between API calls (30 calls/min = 2s spacing)
     }
   };
   
@@ -482,7 +482,7 @@ class GeckoDiscordBot {
   // Rate limiting queue system
   async queueApiCall(apiFunction) {
     return new Promise((resolve, reject) => {
-      // Check if we're approaching rate limits (10 calls per minute for free API)
+      // Check if we're approaching rate limits (30 calls per minute for CoinGecko free tier)
       const now = Date.now();
       const timeSinceReset = now - this.lastApiReset;
       
@@ -492,8 +492,8 @@ class GeckoDiscordBot {
         console.log(`🔄 API call counter reset (new minute started)`);
       }
       
-      if (this.apiCallCount >= 8) { // Leave buffer, max 10 per minute
-        reject(new Error('Rate limit reached. Please wait a moment before trying again.'));
+      if (this.apiCallCount >= 28) { // CoinGecko free tier: 30 calls/min, leave 2 buffer
+        reject(new Error('Rate limit reached. CoinGecko free tier allows 30 calls per minute. Please wait a moment before trying again.'));
         return;
       }
       
@@ -524,7 +524,7 @@ class GeckoDiscordBot {
       const { apiFunction, resolve, reject } = this.apiQueue.shift();
       
       try {
-        console.log(`🔄 Processing API call in queue (${this.apiQueue.length} remaining, ${this.apiCallCount + 1}/10 calls this minute)`);
+        console.log(`🔄 Processing API call in queue (${this.apiQueue.length} remaining, ${this.apiCallCount + 1}/30 calls this minute)`);
         this.apiCallCount++;
         const result = await apiFunction();
         resolve(result);
@@ -1746,7 +1746,7 @@ class GeckoDiscordBot {
         this.lastApiReset = now;
       }
       
-      const remainingCalls = Math.max(0, 8 - this.apiCallCount);
+      const remainingCalls = Math.max(0, 28 - this.apiCallCount);
       const nextResetSeconds = Math.max(0, Math.ceil((60000 - timeSinceReset) / 1000));
       
       const embed = new EmbedBuilder()
@@ -1754,9 +1754,9 @@ class GeckoDiscordBot {
         .addFields(
           { name: 'API Status', value: status.status === 'online' ? '🟢 Online' : '⚠️ Ping Failed (Commands Still Work)', inline: true },
           { name: 'Response Time', value: `${status.responseTime || 0}ms`, inline: true },
-          { name: 'Rate Limiting', value: '⚠️ Free Tier\nMax 8 calls/min (safe buffer)', inline: true },
-          { name: 'Queue Delay', value: '5 seconds between calls', inline: true },
-          { name: 'Calls This Minute', value: `${this.apiCallCount}/8 (${remainingCalls} left)`, inline: true },
+          { name: 'Rate Limiting', value: '🆓 Free Tier\nMax 30 calls/min (official limit)', inline: true },
+          { name: 'Queue Delay', value: '2 seconds between calls', inline: true },
+          { name: 'Calls This Minute', value: `${this.apiCallCount}/28 (${remainingCalls} left)`, inline: true },
           { name: 'Reset In', value: `${nextResetSeconds}s`, inline: true },
           { name: 'Queue Status', value: `${this.apiQueue.length} requests queued`, inline: true },
           { name: 'Uptime', value: `${Math.floor(process.uptime() / 3600)}h ${Math.floor((process.uptime() % 3600) / 60)}m`, inline: true }
