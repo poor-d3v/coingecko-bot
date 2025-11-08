@@ -204,10 +204,16 @@ class GeckoDiscordBot {
         }
       } catch (error) {
         console.error(`❌ Error handling command ${commandName}:`, error);
-        await interaction.reply({ 
-          content: '❌ An error occurred while processing your command.', 
-          ephemeral: true 
-        });
+        const errorMessage = '❌ An error occurred while processing your command.';
+        try {
+          if (interaction.replied || interaction.deferred) {
+            await interaction.followUp({ content: errorMessage, ephemeral: true });
+          } else {
+            await interaction.reply({ content: errorMessage, ephemeral: true });
+          }
+        } catch (replyError) {
+          console.error('❌ Failed to send error response:', replyError.message);
+        }
       }
     });
   }
@@ -438,13 +444,15 @@ class GeckoDiscordBot {
   }
 
   startCryptoMonitoring() {
-    console.log(`⏰ Starting Gecko Bot monitoring (updating every ${config.bot.checkIntervalMinutes} minutes)`);
-    
-    // Run immediately on startup
-    this.updateTrendingCoins();
-    
-    // Schedule periodic updates
-    const cronExpression = `*/${config.bot.checkIntervalMinutes} * * * *`;
+    const interval = parseInt(config.bot.checkIntervalMinutes, 10);
+    if (!interval || interval <= 0) {
+      console.log('⏰ Gecko Bot monitoring disabled (checkIntervalMinutes <= 0)');
+      return;
+    }
+
+    console.log(`⏰ Starting Gecko Bot monitoring (updating every ${interval} minutes)`);
+
+    const cronExpression = `*/${interval} * * * *`;
     cron.schedule(cronExpression, () => {
       this.updateTrendingCoins();
     });
@@ -574,6 +582,13 @@ class GeckoDiscordBot {
           throw new Error('Unexpected MCP session response');
         }
       } catch (error) {
+        const status = error.response?.status;
+        if (status === 404) {
+          console.warn('⚠️ MCP session.create not supported by server; continuing without handshake');
+          this.mcpSessionReady = true;
+          return;
+        }
+
         this.mcpSessionId = randomUUID();
         throw error;
       } finally {
@@ -608,12 +623,18 @@ class GeckoDiscordBot {
       });
       return response.data?.result;
     } catch (error) {
-      if (error.response?.status === 400 && error.response?.data?.error?.message?.toLowerCase().includes('session')) {
+      const status = error.response?.status;
+      const message = error.response?.data?.error?.message || error.message;
+
+      if (status === 400 && message?.toLowerCase().includes('session')) {
         console.warn('⚠️ MCP session invalid, rotating session id');
         this.mcpSessionReady = false;
         this.mcpSessionId = randomUUID();
       }
-      console.error(`❌ MCP call failed (${method}):`, error.message);
+      const isNonFatal = status && [400, 404, 406].includes(status);
+      const logFn = isNonFatal ? console.warn : console.error;
+      const prefix = isNonFatal ? '⚠️' : '❌';
+      logFn(`${prefix} MCP call failed (${method}):`, message);
       return null;
     }
   }
@@ -1072,7 +1093,19 @@ class GeckoDiscordBot {
   async handleTrendingCommand(interaction) {
     await interaction.deferReply();
 
-    if (this.trendingCoins.length === 0) {
+    let trendingData = [];
+    try {
+      trendingData = await this.queueApiCall(() => this.getTrendingCoins());
+    } catch (error) {
+      if (error.message.includes('Rate limit')) {
+        await interaction.editReply('⚠️ **Rate limited!** Please wait a moment before trying another command.');
+      } else {
+        await interaction.editReply('❌ Could not fetch trending data. Please try again later.');
+      }
+      return;
+    }
+
+    if (!Array.isArray(trendingData) || trendingData.length === 0) {
       await interaction.editReply('❌ No trending data available. Please try again later.');
       return;
     }
@@ -1083,10 +1116,11 @@ class GeckoDiscordBot {
       .setColor('#ff6b35')
       .setTimestamp();
 
-    this.trendingCoins.slice(0, 5).forEach((coin, index) => {
+    trendingData.slice(0, 5).forEach((coin, index) => {
+      const item = coin.item || coin;
       embed.addFields({
-        name: `${index + 1}. ${coin.item.name} (${coin.item.symbol.toUpperCase()})`,
-        value: `Rank: ${coin.item.market_cap_rank || 'N/A'}`,
+        name: `${index + 1}. ${item.name} (${item.symbol?.toUpperCase() || 'N/A'})`,
+        value: `Rank: ${item.market_cap_rank ?? 'N/A'}`,
         inline: true
       });
     });
