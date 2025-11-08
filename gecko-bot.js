@@ -75,6 +75,7 @@ class GeckoDiscordBot {
     this.mcpSessionId = randomUUID();
     this.mcpSessionReady = false;
     this.mcpSessionPromise = null;
+    this.mcpDisabled = false;
     
     this.setupEventHandlers();
     this.setupHttpServer();
@@ -552,6 +553,10 @@ class GeckoDiscordBot {
   }
 
   async ensureMcpSession() {
+    if (this.mcpDisabled) {
+      return;
+    }
+
     if (this.mcpSessionReady) {
       return;
     }
@@ -605,10 +610,15 @@ class GeckoDiscordBot {
   }
 
   async callMCP(method, params = {}) {
+    if (this.mcpDisabled) {
+      return null;
+    }
+    
     try {
       await this.ensureMcpSession();
     } catch (sessionError) {
       console.error('❌ Failed to initialize MCP session:', sessionError.message);
+      this.mcpDisabled = true;
       return null;
     }
     
@@ -636,6 +646,12 @@ class GeckoDiscordBot {
         this.mcpSessionReady = false;
         this.mcpSessionId = randomUUID();
       }
+
+      if (message?.toLowerCase().includes('session not found') || status === 404) {
+        console.warn('⚠️ MCP disabled after repeated session errors; falling back to REST only');
+        this.mcpDisabled = true;
+      }
+
       const isNonFatal = status && [400, 404, 406].includes(status);
       const logFn = isNonFatal ? console.warn : console.error;
       const prefix = isNonFatal ? '⚠️' : '❌';
