@@ -3,6 +3,7 @@ const axios = require('axios');
 const cron = require('node-cron');
 const fs = require('fs');
 const http = require('http');
+const { randomUUID } = require('crypto');
 require('dotenv').config();
 
 // Load configuration from environment variables
@@ -66,6 +67,9 @@ class GeckoDiscordBot {
     this.apiCallCount = 0;
     this.lastApiReset = Date.now();
     this.lastApiCallTime = 0;
+    this.mcpSessionId = randomUUID();
+    this.mcpSessionReady = false;
+    this.mcpSessionPromise = null;
     
     this.setupEventHandlers();
     this.setupHttpServer();
@@ -534,7 +538,60 @@ class GeckoDiscordBot {
     this.isProcessingQueue = false;
   }
 
+  async ensureMcpSession() {
+    if (this.mcpSessionReady) {
+      return;
+    }
+
+    if (this.mcpSessionPromise) {
+      return this.mcpSessionPromise;
+    }
+
+    this.mcpSessionPromise = (async () => {
+      try {
+        const response = await axios.post(config.coingecko.mcpUrl, {
+          jsonrpc: '2.0',
+          method: 'session.create',
+          params: {
+            capabilities: {
+              experimental: {},
+              tooling: {}
+            }
+          },
+          id: 0
+        }, {
+          timeout: 15000,
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json, text/event-stream',
+            'Mcp-Session-Id': this.mcpSessionId
+          }
+        });
+
+        if (response.data?.result) {
+          this.mcpSessionReady = true;
+        } else {
+          throw new Error('Unexpected MCP session response');
+        }
+      } catch (error) {
+        this.mcpSessionId = randomUUID();
+        throw error;
+      } finally {
+        this.mcpSessionPromise = null;
+      }
+    })();
+
+    return this.mcpSessionPromise;
+  }
+
   async callMCP(method, params = {}) {
+    try {
+      await this.ensureMcpSession();
+    } catch (sessionError) {
+      console.error('❌ Failed to initialize MCP session:', sessionError.message);
+      return null;
+    }
+    
     try {
       const response = await axios.post(config.coingecko.mcpUrl, {
         jsonrpc: '2.0',
@@ -545,11 +602,17 @@ class GeckoDiscordBot {
         timeout: 15000,
         headers: {
           'Content-Type': 'application/json',
-          'Accept': 'application/json, text/event-stream'
+          'Accept': 'application/json, text/event-stream',
+          'Mcp-Session-Id': this.mcpSessionId
         }
       });
       return response.data?.result;
     } catch (error) {
+      if (error.response?.status === 400 && error.response?.data?.error?.message?.toLowerCase().includes('session')) {
+        console.warn('⚠️ MCP session invalid, rotating session id');
+        this.mcpSessionReady = false;
+        this.mcpSessionId = randomUUID();
+      }
       console.error(`❌ MCP call failed (${method}):`, error.message);
       return null;
     }

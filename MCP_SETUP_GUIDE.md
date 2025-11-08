@@ -65,20 +65,23 @@ npx mcp-remote https://mcp.api.coingecko.com/mcp
 - ✅ **Shared Queue & Rate Guard** – Single worker enforces ~40 calls/hour with a 90s gap between executions
 - ✅ **Live Telemetry** – `/status` reports queue depth, hourly usage, and remaining call budget
 - ✅ **Scheduled Posts** – Trending, gainers, fear & greed, and dominance jobs share the same MCP queue
+- ✅ **Session Handshake** – Bot establishes an MCP session (`session.create`) with `Mcp-Session-Id` and the mandated `Accept: application/json, text/event-stream` header before tooling calls
 
 **Operational Notes:**
 1. Ensure `coingecko.mcpUrl` points to `https://mcp.api.coingecko.com/mcp` in `config.js` or environment variables.
-2. Keep Render/production logs open; MCP failures will surface there before REST fallback triggers.
-3. If you need stricter limits, raise `config.bot.apiDelay` or lower the hourly ceiling inside `queueApiCall`.
+2. MCP requests require a persistent `Mcp-Session-Id` header; rotate the session if the server returns a session-related error.
+3. Keep Render/production logs open; MCP failures will surface there before REST fallback triggers.
+4. If you need stricter limits, raise `config.bot.apiDelay` or lower the hourly ceiling inside `queueApiCall`.
 
 ### **📝 Next Steps:**
 
 **For Development:**
 - Validate new commands locally with `npm run dev` while tailing the console for MCP vs REST usage
 - Exercise `/status` after burst testing to confirm hourly counters and queue telemetry
+- Use `node --trace-deprecation` if you want to track the Discord `clientReady` rename warning
 
 **For Production:**
-- Use `npx mcp-remote` for debugging MCP responses when issues arise
+- Use `npx mcp-remote` for debugging MCP responses when issues arise (remember to set the `Accept` header and `Mcp-Session-Id` if testing manually)
 - Monitor Render logs for repeated REST fallbacks; investigate MCP availability if they occur frequently
 - Keep environment variables in Render aligned with the MCP endpoint and channel IDs
 
@@ -90,5 +93,6 @@ Your **MCP-integrated Discord bot is production-ready** with:
 - ✅ **Comprehensive telemetry** via the `/status` command
 - ✅ **Automated channel updates** that respect the same queue discipline
 - ✅ **Robust error handling** with clear logging for MCP or REST issues
+- ✅ **Session-aware MCP client** that satisfies CoinGecko’s protocol requirements
 
 The system is **fully operational** and ready for live deployment! 🚀
