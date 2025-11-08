@@ -30,7 +30,7 @@ gecko-bot/
 - Invite the bot to your server with the required permissions (Send Messages, Embed Links)
 
 ### 📺 **Channel Setup:**
-All bot activity (slash responses and scheduled posts) now lives in one channel. Set `DISCORD_CHANNEL_ID` to your chosen channel (defaults to `1423678922083537027` if not provided).
+All bot activity (slash responses and scheduled posts) now lives in one channel. Set `DISCORD_CHANNEL_ID` to your chosen channel (this value is required).
 
 ### 🛡️ **Advanced Rate Limiting:**
 - 90-second delay between MCP calls (≈40 calls/hour)
@@ -65,7 +65,7 @@ In the Render dashboard, go to **"Environment"** and add:
 |-----|-------|-------------|
 | `DISCORD_TOKEN` | `your_bot_token` | Your Discord bot token |
 | `DISCORD_CLIENT_ID` | `your_client_id` | Your Discord client ID |
-| `DISCORD_CHANNEL_ID` | `1423678922083537027` (or your channel) | Target Discord channel ID |
+| `DISCORD_CHANNEL_ID` | `your_target_channel_id_here` | Target Discord channel ID |
 | `NODE_ENV` | `production` | Environment setting |
 
 ### 3.4 Advanced Settings
@@ -123,7 +123,7 @@ If you see: `Error: Cannot find module '/opt/render/project/src/bot.js'`
 |----------|----------|-------------|
 | `DISCORD_TOKEN` | ✅ | Bot token from Discord Developer Portal |
 | `DISCORD_CLIENT_ID` | ✅ | Application ID from Discord Developer Portal |
-| `DISCORD_CHANNEL_ID` | ✅ | Channel ID where bot will operate (defaults to `1423678922083537027`) |
+| `DISCORD_CHANNEL_ID` | ✅ | Channel ID where bot will operate (must be provided) |
 | `BOT_PREFIX` | ❌ | Command prefix (default: `/`) |
 | `CHECK_INTERVAL_MINUTES` | ❌ | Price check interval (default: 30) |
 | `ENABLE_LOGGING` | ❌ | Enable logging (default: true) |

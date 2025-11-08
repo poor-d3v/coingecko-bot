@@ -4,7 +4,7 @@ const cron = require('node-cron');
 const fs = require('fs');
 const http = require('http');
 const { randomUUID } = require('crypto');
-const DEFAULT_CHANNEL_ID = '1423678922083537027';
+const DEFAULT_CHANNEL_ID = '';
 require('dotenv').config();
 
 // Load configuration from environment variables
