@@ -30,7 +30,7 @@ try {
       prefix: process.env.BOT_PREFIX || '!',
       checkIntervalMinutes: parseInt(process.env.CHECK_INTERVAL_MINUTES) || 30,
       enableLogging: true,
-      apiDelay: 2000 // 2 second delay between API calls (30 calls/min = 2s spacing)
+      apiDelay: 90000 // 90 second delay between API calls (~40 calls/hour per MCP guide)
     }
   };
   
@@ -65,6 +65,7 @@ class GeckoDiscordBot {
     this.scheduledPosts = new Map();
     this.apiCallCount = 0;
     this.lastApiReset = Date.now();
+    this.lastApiCallTime = 0;
     
     this.setupEventHandlers();
     this.setupHttpServer();
@@ -449,27 +450,15 @@ class GeckoDiscordBot {
     try {
       console.log('📊 Gecko Bot updating trending coins...');
       
-      const response = await axios.get('https://api.coingecko.com/api/v3/search/trending', {
-        timeout: 15000,
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': 'GeckoDiscordBot/1.0'
-        }
-      });
-
-      if (response.data?.coins) {
-        this.trendingCoins = response.data.coins.slice(0, 10);
+      const trendingData = await this.queueApiCall(() => this.getTrendingCoins());
+      
+      if (Array.isArray(trendingData) && trendingData.length > 0) {
+        this.trendingCoins = trendingData.slice(0, 10);
         this.lastUpdate = new Date();
         console.log(`✅ Gecko Bot updated trending coins (${this.trendingCoins.length} coins)`);
       }
     } catch (error) {
-      if (error.response?.status === 429) {
-        console.log('⚠️ Rate limited by CoinGecko API, will retry later');
-        // Increase interval temporarily to avoid rate limiting
-        this.handleRateLimit();
-      } else {
       console.error('❌ Gecko Bot error updating trending coins:', error.message);
-      }
     }
   }
 
@@ -482,34 +471,30 @@ class GeckoDiscordBot {
   // Rate limiting queue system
   async queueApiCall(apiFunction) {
     return new Promise((resolve, reject) => {
-      // Check if we're approaching rate limits (30 calls per minute for CoinGecko free tier)
       const now = Date.now();
       const timeSinceReset = now - this.lastApiReset;
-      
-      if (timeSinceReset > 60000) { // Reset counter every minute
+
+      if (timeSinceReset > 3600000) { // Reset counter every hour
         this.apiCallCount = 0;
         this.lastApiReset = now;
-        console.log(`🔄 API call counter reset (new minute started)`);
+        console.log(`🔄 API call counter reset (new hour started)`);
       }
-      
-      if (this.apiCallCount >= 28) { // CoinGecko free tier: 30 calls/min, leave 2 buffer
-        reject(new Error('Rate limit reached. CoinGecko free tier allows 30 calls per minute. Please wait a moment before trying again.'));
+
+      if (this.apiCallCount >= 40) {
+        reject(new Error('Rate limit reached. CoinGecko free tier allows roughly 40 calls per hour. Please wait for the next reset window.'));
         return;
       }
-      
+
       this.apiQueue.push({ apiFunction, resolve, reject });
       this.processQueue();
-      
-      // Add timeout to prevent indefinite waiting
+
       setTimeout(() => {
-        if (this.apiQueue.length > 0) {
-          const index = this.apiQueue.findIndex(item => item.resolve === resolve);
-          if (index !== -1) {
-            this.apiQueue.splice(index, 1);
-            reject(new Error('API call timed out after 30 seconds'));
-          }
+        const index = this.apiQueue.findIndex(item => item.resolve === resolve);
+        if (index !== -1) {
+          this.apiQueue.splice(index, 1);
+          reject(new Error('API call timed out after 180 seconds'));
         }
-      }, 30000); // 30 second timeout
+      }, 180000);
     });
   }
 
@@ -522,43 +507,89 @@ class GeckoDiscordBot {
 
     while (this.apiQueue.length > 0) {
       const { apiFunction, resolve, reject } = this.apiQueue.shift();
-      
+
       try {
-        console.log(`🔄 Processing API call in queue (${this.apiQueue.length} remaining, ${this.apiCallCount + 1}/30 calls this minute)`);
-        this.apiCallCount++;
+        const now = Date.now();
+        const timeSinceLastCall = now - this.lastApiCallTime;
+
+        if (this.lastApiCallTime && timeSinceLastCall < config.bot.apiDelay) {
+          const waitTime = config.bot.apiDelay - timeSinceLastCall;
+          console.log(`⏳ Waiting ${Math.ceil(waitTime / 1000)}s to respect MCP rate limits...`);
+          await new Promise(waitResolve => setTimeout(waitResolve, waitTime));
+        }
+
+        console.log(`🔄 Processing API call in queue (${this.apiQueue.length} remaining, ${this.apiCallCount + 1}/40 calls this hour)`);
+
         const result = await apiFunction();
         resolve(result);
       } catch (error) {
         console.error(`❌ API call failed in queue:`, error.message);
         reject(error);
-      }
-
-      // Wait between API calls to avoid rate limiting
-      if (this.apiQueue.length > 0) {
-        await new Promise(resolve => setTimeout(resolve, config.bot.apiDelay));
+      } finally {
+        this.apiCallCount = Math.min(this.apiCallCount + 1, 40);
+        this.lastApiCallTime = Date.now();
       }
     }
 
     this.isProcessingQueue = false;
   }
 
-  async getCoinPrice(coinId, currency = 'usd') {
+  async callMCP(method, params = {}) {
     try {
-      const response = await axios.get(`https://api.coingecko.com/api/v3/simple/price`, {
+      const response = await axios.post(config.coingecko.mcpUrl, {
+        jsonrpc: '2.0',
+        method,
+        params,
+        id: 1
+      }, {
+        timeout: 15000,
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        }
+      });
+      return response.data?.result;
+    } catch (error) {
+      console.error(`❌ MCP call failed (${method}):`, error.message);
+      return null;
+    }
+  }
+
+  async getTrendingCoins() {
+    const mcp = await this.callMCP('search_trending');
+    if (mcp?.coins) {
+      return mcp.coins.map(coin => coin.item ? coin : { item: coin });
+    }
+
+    try {
+      const response = await axios.get('https://api.coingecko.com/api/v3/search/trending', {
         timeout: 15000,
         headers: {
           'Accept': 'application/json',
           'User-Agent': 'GeckoDiscordBot/1.0'
-        },
-        params: {
-          ids: coinId,
-          vs_currencies: currency,
-          include_24hr_change: true,
-          include_24hr_vol: true,
-          include_market_cap: true
         }
       });
 
+      return response.data?.coins || [];
+    } catch (error) {
+      if (error.response?.status === 429) {
+        console.log('⚠️ Rate limited by CoinGecko API, please try again later');
+        return [];
+      }
+      console.error('❌ Error fetching trending coins:', error.message);
+      return [];
+    }
+  }
+
+  async getCoinPrice(coinId, currency = 'usd') {
+    const mcp = await this.callMCP('simple_price', { ids: [coinId], vs_currencies: [currency] });
+    if (mcp?.[coinId]) return mcp[coinId];
+    try {
+      const response = await axios.get(`https://api.coingecko.com/api/v3/simple/price`, {
+        timeout: 15000,
+        headers: { 'Accept': 'application/json', 'User-Agent': 'GeckoDiscordBot/1.0' },
+        params: { ids: coinId, vs_currencies: currency, include_24hr_change: true, include_24hr_vol: true, include_market_cap: true }
+      });
       return response.data?.[coinId];
     } catch (error) {
       if (error.response?.status === 429) {
@@ -571,18 +602,14 @@ class GeckoDiscordBot {
   }
 
   async searchCoins(query) {
+    const mcp = await this.callMCP('search', { query });
+    if (mcp?.coins) return mcp.coins;
     try {
       const response = await axios.get('https://api.coingecko.com/api/v3/search', {
         timeout: 15000,
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': 'GeckoDiscordBot/1.0'
-        },
-        params: {
-          query: query
-        }
+        headers: { 'Accept': 'application/json', 'User-Agent': 'GeckoDiscordBot/1.0' },
+        params: { query }
       });
-
       return response.data?.coins || [];
     } catch (error) {
       if (error.response?.status === 429) {
@@ -595,22 +622,14 @@ class GeckoDiscordBot {
   }
 
   async getTopCoins(limit = 10) {
+    const mcp = await this.callMCP('coins_markets', { vs_currency: 'usd', order: 'market_cap_desc', per_page: limit, page: 1, sparkline: false });
+    if (Array.isArray(mcp)) return mcp;
     try {
       const response = await axios.get('https://api.coingecko.com/api/v3/coins/markets', {
         timeout: 15000,
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': 'GeckoDiscordBot/1.0'
-        },
-        params: {
-          vs_currency: 'usd',
-          order: 'market_cap_desc',
-          per_page: limit,
-          page: 1,
-          sparkline: false
-        }
+        headers: { 'Accept': 'application/json', 'User-Agent': 'GeckoDiscordBot/1.0' },
+        params: { vs_currency: 'usd', order: 'market_cap_desc', per_page: limit, page: 1, sparkline: false }
       });
-
       return response.data || [];
     } catch (error) {
       if (error.response?.status === 429) {
@@ -624,15 +643,13 @@ class GeckoDiscordBot {
 
   // Market Data Methods
   async getCoinMarketData(coinId) {
+    const mcp = await this.callMCP('coins', { id: coinId, localization: false, tickers: false, market_data: true, community_data: false, developer_data: false, sparkline: false });
+    if (mcp) return mcp;
     try {
       const response = await axios.get(`https://api.coingecko.com/api/v3/coins/${coinId}`, {
         timeout: 15000,
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': 'GeckoDiscordBot/1.0'
-        }
+        headers: { 'Accept': 'application/json', 'User-Agent': 'GeckoDiscordBot/1.0' }
       });
-
       return response.data;
     } catch (error) {
       if (error.response?.status === 429) {
@@ -645,19 +662,14 @@ class GeckoDiscordBot {
   }
 
   async getTopExchanges() {
+    const mcp = await this.callMCP('exchanges', { per_page: 10, page: 1 });
+    if (Array.isArray(mcp)) return mcp;
     try {
       const response = await axios.get('https://api.coingecko.com/api/v3/exchanges', {
         timeout: 15000,
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': 'GeckoDiscordBot/1.0'
-        },
-        params: {
-          per_page: 10,
-          page: 1
-        }
+        headers: { 'Accept': 'application/json', 'User-Agent': 'GeckoDiscordBot/1.0' },
+        params: { per_page: 10, page: 1 }
       });
-
       return response.data || [];
     } catch (error) {
       if (error.response?.status === 429) {
@@ -671,15 +683,13 @@ class GeckoDiscordBot {
 
   // Global Market Methods
   async getGlobalMarketData() {
+    const mcp = await this.callMCP('global');
+    if (mcp) return mcp;
     try {
       const response = await axios.get('https://api.coingecko.com/api/v3/global', {
         timeout: 15000,
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': 'GeckoDiscordBot/1.0'
-        }
+        headers: { 'Accept': 'application/json', 'User-Agent': 'GeckoDiscordBot/1.0' }
       });
-
       return response.data?.data;
     } catch (error) {
       if (error.response?.status === 429) {
@@ -710,22 +720,14 @@ class GeckoDiscordBot {
 
   // Category Methods
   async getCoinsByCategory(categoryId) {
+    const mcp = await this.callMCP('coins_markets', { vs_currency: 'usd', category: categoryId, order: 'market_cap_desc', per_page: 50, page: 1, sparkline: false });
+    if (Array.isArray(mcp)) return mcp;
     try {
       const response = await axios.get('https://api.coingecko.com/api/v3/coins/markets', {
         timeout: 15000,
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': 'GeckoDiscordBot/1.0'
-        },
-        params: {
-          vs_currency: 'usd',
-          category: categoryId,
-          order: 'market_cap_desc',
-          per_page: 10,
-          page: 1
-        }
+        headers: { 'Accept': 'application/json', 'User-Agent': 'GeckoDiscordBot/1.0' },
+        params: { vs_currency: 'usd', category: categoryId, order: 'market_cap_desc', per_page: 50, page: 1, sparkline: false }
       });
-
       return response.data || [];
     } catch (error) {
       if (error.response?.status === 429) {
@@ -738,21 +740,14 @@ class GeckoDiscordBot {
   }
 
   async getTopGainers() {
+    const mcp = await this.callMCP('coins_markets', { vs_currency: 'usd', order: 'price_change_percentage_24h_desc', per_page: 20, page: 1, sparkline: false });
+    if (Array.isArray(mcp)) return mcp;
     try {
       const response = await axios.get('https://api.coingecko.com/api/v3/coins/markets', {
         timeout: 15000,
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': 'GeckoDiscordBot/1.0'
-        },
-        params: {
-          vs_currency: 'usd',
-          order: 'price_change_percentage_24h_desc',
-          per_page: 10,
-          page: 1
-        }
+        headers: { 'Accept': 'application/json', 'User-Agent': 'GeckoDiscordBot/1.0' },
+        params: { vs_currency: 'usd', order: 'price_change_percentage_24h_desc', per_page: 20, page: 1, sparkline: false }
       });
-
       return response.data || [];
     } catch (error) {
       if (error.response?.status === 429) {
@@ -765,21 +760,14 @@ class GeckoDiscordBot {
   }
 
   async getTopLosers() {
+    const mcp = await this.callMCP('coins_markets', { vs_currency: 'usd', order: 'price_change_percentage_24h_asc', per_page: 20, page: 1, sparkline: false });
+    if (Array.isArray(mcp)) return mcp;
     try {
       const response = await axios.get('https://api.coingecko.com/api/v3/coins/markets', {
         timeout: 15000,
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': 'GeckoDiscordBot/1.0'
-        },
-        params: {
-          vs_currency: 'usd',
-          order: 'price_change_percentage_24h_asc',
-          per_page: 10,
-          page: 1
-        }
+        headers: { 'Accept': 'application/json', 'User-Agent': 'GeckoDiscordBot/1.0' },
+        params: { vs_currency: 'usd', order: 'price_change_percentage_24h_asc', per_page: 20, page: 1, sparkline: false }
       });
-
       return response.data || [];
     } catch (error) {
       if (error.response?.status === 429) {
@@ -793,18 +781,13 @@ class GeckoDiscordBot {
 
   // Historical Data Methods
   async getCoinHistory(coinId, days = 30) {
+    const mcp = await this.callMCP('coins_market_chart', { id: coinId, vs_currency: 'usd', days, interval: days <= 1 ? 'hourly' : 'daily' });
+    if (mcp) return mcp;
     try {
       const response = await axios.get(`https://api.coingecko.com/api/v3/coins/${coinId}/market_chart`, {
         timeout: 15000,
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': 'GeckoDiscordBot/1.0'
-        },
-        params: {
-          vs_currency: 'usd',
-          days: days,
-          interval: days <= 1 ? 'hourly' : 'daily'
-        }
+        headers: { 'Accept': 'application/json', 'User-Agent': 'GeckoDiscordBot/1.0' },
+        params: { vs_currency: 'usd', days, interval: days <= 1 ? 'hourly' : 'daily' }
       });
 
       return response.data;
@@ -820,13 +803,12 @@ class GeckoDiscordBot {
 
   // Advanced MCP API Methods
   async getNFTCollection(collectionId) {
+    const mcp = await this.callMCP('nfts', { id: collectionId });
+    if (mcp) return mcp;
     try {
       const response = await axios.get(`https://api.coingecko.com/api/v3/nfts/${collectionId}`, {
         timeout: 15000,
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': 'GeckoDiscordBot/1.0'
-        }
+        headers: { 'Accept': 'application/json', 'User-Agent': 'GeckoDiscordBot/1.0' }
       });
 
       return response.data;
@@ -841,20 +823,13 @@ class GeckoDiscordBot {
   }
 
   async getDeFiProtocols() {
+    const mcp = await this.callMCP('coins_markets', { vs_currency: 'usd', category: 'decentralized-finance-defi', order: 'market_cap_desc', per_page: 50, page: 1, sparkline: false });
+    if (Array.isArray(mcp)) return mcp;
     try {
       const response = await axios.get('https://api.coingecko.com/api/v3/coins/markets', {
         timeout: 15000,
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': 'GeckoDiscordBot/1.0'
-        },
-        params: {
-          vs_currency: 'usd',
-          category: 'defi',
-          order: 'market_cap_desc',
-          per_page: 10,
-          page: 1
-        }
+        headers: { 'Accept': 'application/json', 'User-Agent': 'GeckoDiscordBot/1.0' },
+        params: { vs_currency: 'usd', category: 'decentralized-finance-defi', order: 'market_cap_desc', per_page: 50, page: 1, sparkline: false }
       });
 
       return response.data || [];
@@ -869,13 +844,12 @@ class GeckoDiscordBot {
   }
 
   async getDerivativesData() {
+    const mcp = await this.callMCP('derivatives');
+    if (Array.isArray(mcp)) return mcp;
     try {
       const response = await axios.get('https://api.coingecko.com/api/v3/derivatives', {
         timeout: 15000,
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': 'GeckoDiscordBot/1.0'
-        }
+        headers: { 'Accept': 'application/json', 'User-Agent': 'GeckoDiscordBot/1.0' }
       });
 
       return response.data || [];
@@ -890,13 +864,12 @@ class GeckoDiscordBot {
   }
 
   async getExchangeRates() {
+    const mcp = await this.callMCP('exchange_rates');
+    if (mcp?.rates) return mcp.rates;
     try {
       const response = await axios.get('https://api.coingecko.com/api/v3/exchange_rates', {
         timeout: 15000,
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': 'GeckoDiscordBot/1.0'
-        }
+        headers: { 'Accept': 'application/json', 'User-Agent': 'GeckoDiscordBot/1.0' }
       });
 
       return response.data?.rates;
@@ -1003,7 +976,17 @@ class GeckoDiscordBot {
     
     await interaction.deferReply();
 
-    const priceData = await this.getCoinPrice(coin);
+    let priceData;
+    try {
+      priceData = await this.queueApiCall(() => this.getCoinPrice(coin));
+    } catch (error) {
+      if (error.message.includes('Rate limit')) {
+        await interaction.editReply('⚠️ **Rate limited!** Please wait a moment before trying another command.');
+      } else {
+        await interaction.editReply('❌ An error occurred while fetching price data. Please try again later.');
+      }
+      return;
+    }
 
     if (!priceData) {
       await interaction.editReply(`❌ Could not find price data for **${coin}**. Please check the coin name and try again.`);
@@ -1051,7 +1034,17 @@ class GeckoDiscordBot {
   async handleMarketCommand(interaction) {
     await interaction.deferReply();
 
-    const topCoins = await this.getTopCoins(10);
+    let topCoins = [];
+    try {
+      topCoins = await this.queueApiCall(() => this.getTopCoins(10));
+    } catch (error) {
+      if (error.message.includes('Rate limit')) {
+        await interaction.editReply('⚠️ **Rate limited!** Please wait a moment before trying another command.');
+      } else {
+        await interaction.editReply('❌ Could not fetch market data. Please try again later.');
+      }
+      return;
+    }
 
     if (topCoins.length === 0) {
       await interaction.editReply('❌ Could not fetch market data. Please try again later.');
@@ -1080,7 +1073,17 @@ class GeckoDiscordBot {
     
     await interaction.deferReply();
 
-    const results = await this.searchCoins(query);
+    let results = [];
+    try {
+      results = await this.queueApiCall(() => this.searchCoins(query));
+    } catch (error) {
+      if (error.message.includes('Rate limit')) {
+        await interaction.editReply('⚠️ **Rate limited!** Please wait a moment before trying another command.');
+      } else {
+        await interaction.editReply('❌ An error occurred while searching. Please try again later.');
+      }
+      return;
+    }
 
     if (results.length === 0) {
       await interaction.editReply(`❌ No results found for **${query}**. Please try a different search term.`);
@@ -1118,8 +1121,8 @@ class GeckoDiscordBot {
         return;
       }
     } catch (error) {
-      if (error.response?.status === 429) {
-        await interaction.editReply('⚠️ **Rate limited!** Please wait a moment before trying another command. The bot is being respectful to the API limits.');
+      if (error.message.includes('Rate limit')) {
+        await interaction.editReply('⚠️ **Rate limited!** Please wait a moment before trying another command.');
         return;
       }
       await interaction.editReply('❌ An error occurred while fetching data. Please try again later.');
@@ -1146,7 +1149,17 @@ class GeckoDiscordBot {
     
     await interaction.deferReply();
 
-    const marketData = await this.getCoinMarketData(coin);
+    let marketData;
+    try {
+      marketData = await this.queueApiCall(() => this.getCoinMarketData(coin));
+    } catch (error) {
+      if (error.message.includes('Rate limit')) {
+        await interaction.editReply('⚠️ **Rate limited!** Please wait a moment before trying another command.');
+      } else {
+        await interaction.editReply('❌ An error occurred while fetching market data. Please try again later.');
+      }
+      return;
+    }
     
     if (!marketData?.market_data) {
       await interaction.editReply(`❌ Could not find market data for **${coin}**. Please check the coin name and try again.`);
@@ -1175,7 +1188,17 @@ class GeckoDiscordBot {
     
     await interaction.deferReply();
 
-    const marketData = await this.getCoinMarketData(coin);
+    let marketData;
+    try {
+      marketData = await this.queueApiCall(() => this.getCoinMarketData(coin));
+    } catch (error) {
+      if (error.message.includes('Rate limit')) {
+        await interaction.editReply('⚠️ **Rate limited!** Please wait a moment before trying another command.');
+      } else {
+        await interaction.editReply('❌ An error occurred while fetching supply data. Please try again later.');
+      }
+      return;
+    }
     
     if (!marketData?.market_data) {
       await interaction.editReply(`❌ Could not find market data for **${coin}**. Please check the coin name and try again.`);
@@ -1204,7 +1227,17 @@ class GeckoDiscordBot {
     
     await interaction.deferReply();
 
-    const marketData = await this.getCoinMarketData(coin);
+    let marketData;
+    try {
+      marketData = await this.queueApiCall(() => this.getCoinMarketData(coin));
+    } catch (error) {
+      if (error.message.includes('Rate limit')) {
+        await interaction.editReply('⚠️ **Rate limited!** Please wait a moment before trying another command.');
+      } else {
+        await interaction.editReply('❌ An error occurred while fetching market data. Please try again later.');
+      }
+      return;
+    }
     
     if (!marketData?.market_cap_rank) {
       await interaction.editReply(`❌ Could not find ranking data for **${coin}**. Please check the coin name and try again.`);
@@ -1459,7 +1492,17 @@ class GeckoDiscordBot {
     
     await interaction.deferReply();
 
-    const marketData = await this.getCoinMarketData(coin);
+    let marketData;
+    try {
+      marketData = await this.queueApiCall(() => this.getCoinMarketData(coin));
+    } catch (error) {
+      if (error.message.includes('Rate limit')) {
+        await interaction.editReply('⚠️ **Rate limited!** Please wait a moment before trying another command.');
+      } else {
+        await interaction.editReply('❌ An error occurred while fetching market data. Please try again later.');
+      }
+      return;
+    }
     
     if (!marketData?.market_data?.ath) {
       await interaction.editReply(`❌ Could not find ATH data for **${coin}**. Please check the coin name and try again.`);
@@ -1489,7 +1532,17 @@ class GeckoDiscordBot {
     
     await interaction.deferReply();
 
-    const marketData = await this.getCoinMarketData(coin);
+    let marketData;
+    try {
+      marketData = await this.queueApiCall(() => this.getCoinMarketData(coin));
+    } catch (error) {
+      if (error.message.includes('Rate limit')) {
+        await interaction.editReply('⚠️ **Rate limited!** Please wait a moment before trying another command.');
+      } else {
+        await interaction.editReply('❌ An error occurred while fetching market data. Please try again later.');
+      }
+      return;
+    }
     
     if (!marketData?.market_data?.atl) {
       await interaction.editReply(`❌ Could not find ATL data for **${coin}**. Please check the coin name and try again.`);
@@ -1519,7 +1572,17 @@ class GeckoDiscordBot {
     
     await interaction.deferReply();
 
-    const marketData = await this.getCoinMarketData(coin);
+    let marketData;
+    try {
+      marketData = await this.queueApiCall(() => this.getCoinMarketData(coin));
+    } catch (error) {
+      if (error.message.includes('Rate limit')) {
+        await interaction.editReply('⚠️ **Rate limited!** Please wait a moment before trying another command.');
+      } else {
+        await interaction.editReply('❌ An error occurred while fetching market data. Please try again later.');
+      }
+      return;
+    }
     
     if (!marketData?.market_data?.price_change_percentage) {
       await interaction.editReply(`❌ Could not find performance data for **${coin}**. Please check the coin name and try again.`);
@@ -1740,23 +1803,23 @@ class GeckoDiscordBot {
       const now = Date.now();
       const timeSinceReset = now - this.lastApiReset;
       
-      // Reset counter if more than 60 seconds have passed
-      if (timeSinceReset > 60000) {
+      // Reset counter if more than one hour has passed
+      if (timeSinceReset > 3600000) {
         this.apiCallCount = 0;
         this.lastApiReset = now;
       }
       
-      const remainingCalls = Math.max(0, 28 - this.apiCallCount);
-      const nextResetSeconds = Math.max(0, Math.ceil((60000 - timeSinceReset) / 1000));
+      const remainingCalls = Math.max(0, 40 - this.apiCallCount);
+      const nextResetSeconds = Math.max(0, Math.ceil((3600000 - timeSinceReset) / 1000));
       
       const embed = new EmbedBuilder()
         .setTitle('🔧 CoinGecko API Status')
         .addFields(
           { name: 'API Status', value: status.status === 'online' ? '🟢 Online' : '⚠️ Ping Failed (Commands Still Work)', inline: true },
           { name: 'Response Time', value: `${status.responseTime || 0}ms`, inline: true },
-          { name: 'Rate Limiting', value: '🆓 Free Tier\nMax 30 calls/min (official limit)', inline: true },
-          { name: 'Queue Delay', value: '2 seconds between calls', inline: true },
-          { name: 'Calls This Minute', value: `${this.apiCallCount}/28 (${remainingCalls} left)`, inline: true },
+          { name: 'Rate Limiting', value: '🆓 Free Tier\nMax ~40 calls/hour (MCP-first)', inline: true },
+          { name: 'Queue Delay', value: '90 seconds between calls', inline: true },
+          { name: 'Calls This Hour', value: `${this.apiCallCount}/40 (${remainingCalls} left)`, inline: true },
           { name: 'Reset In', value: `${nextResetSeconds}s`, inline: true },
           { name: 'Queue Status', value: `${this.apiQueue.length} requests queued`, inline: true },
           { name: 'Uptime', value: `${Math.floor(process.uptime() / 3600)}h ${Math.floor((process.uptime() % 3600) / 60)}m`, inline: true }
@@ -1972,9 +2035,11 @@ class GeckoDiscordBot {
           .setFooter({ text: 'Automatically posted every 8 hours' });
 
         trendingData.slice(0, 10).forEach((coin, index) => {
+          const item = coin.item || coin;
+          const priceBtc = item.price_btc ? `${item.price_btc.toFixed(8)} BTC` : 'N/A';
           embed.addFields({
-            name: `${index + 1}. ${coin.name} (${coin.symbol.toUpperCase()})`,
-            value: `Rank: #${coin.market_cap_rank || 'N/A'}\nPrice: $${coin.current_price?.toLocaleString() || 'N/A'}`,
+            name: `${index + 1}. ${item.name} (${item.symbol?.toUpperCase() || 'N/A'})`,
+            value: `Rank: #${item.market_cap_rank ?? 'N/A'}\nPrice (BTC): ${priceBtc}\nScore: ${item.score ?? 'N/A'}`,
             inline: true
           });
         });
