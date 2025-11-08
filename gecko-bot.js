@@ -545,7 +545,7 @@ class GeckoDiscordBot {
         timeout: 15000,
         headers: {
           'Content-Type': 'application/json',
-          'Accept': 'application/json'
+          'Accept': 'application/json, text/event-stream'
         }
       });
       return response.data?.result;
