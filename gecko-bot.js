@@ -4,6 +4,7 @@ const cron = require('node-cron');
 const fs = require('fs');
 const http = require('http');
 const { randomUUID } = require('crypto');
+const DEFAULT_CHANNEL_ID = '1423678922083537027';
 require('dotenv').config();
 
 // Load configuration from environment variables
@@ -15,14 +16,8 @@ try {
   config = {
     discord: {
       token: process.env.DISCORD_TOKEN,
-      channelId: process.env.DISCORD_CHANNEL_ID,
-    clientId: process.env.DISCORD_CLIENT_ID,
-    channels: {
-      trending: process.env.DISCORD_TRENDING_CHANNEL_ID || process.env.DISCORD_CHANNEL_ID,
-      gainers: process.env.DISCORD_GAINERS_CHANNEL_ID || process.env.DISCORD_CHANNEL_ID,
-      fearGreed: process.env.DISCORD_FEAR_GREED_CHANNEL_ID || process.env.DISCORD_CHANNEL_ID,
-      dominance: process.env.DISCORD_DOMINANCE_CHANNEL_ID || process.env.DISCORD_CHANNEL_ID
-    }
+      channelId: process.env.DISCORD_CHANNEL_ID || DEFAULT_CHANNEL_ID,
+      clientId: process.env.DISCORD_CLIENT_ID
     },
     coingecko: {
       mcpUrl: 'https://mcp.api.coingecko.com/mcp'
@@ -40,10 +35,20 @@ try {
     console.error('❌ DISCORD_TOKEN environment variable is required');
     process.exit(1);
   }
+  config.discord.channelId = config.discord.channelId || DEFAULT_CHANNEL_ID;
   if (!config.discord.channelId) {
-    console.error('❌ DISCORD_CHANNEL_ID environment variable is required');
+    console.error('❌ DISCORD_CHANNEL_ID is required');
     process.exit(1);
   }
+  
+  const unifiedChannelId = config.discord.channelId;
+  config.discord.channels = {
+    main: unifiedChannelId,
+    trending: unifiedChannelId,
+    gainers: unifiedChannelId,
+    fearGreed: unifiedChannelId,
+    dominance: unifiedChannelId
+  };
   
   console.log('✅ Using environment variables for configuration');
 }
@@ -1934,46 +1939,36 @@ class GeckoDiscordBot {
     await interaction.deferReply();
 
     try {
-      const channels = {
-        main: config.discord.channelId,
-        trending: config.discord.channels.trending,
-        gainers: config.discord.channels.gainers,
-        fearGreed: config.discord.channels.fearGreed,
-        dominance: config.discord.channels.dominance
-      };
-
       const embed = new EmbedBuilder()
         .setTitle('🔍 Channel Access Test')
-        .setDescription('Testing bot access to all configured channels')
+        .setDescription('Testing bot access to the configured channel')
         .setColor('#0099ff')
         .setTimestamp();
 
-      for (const [name, channelId] of Object.entries(channels)) {
-        const channel = this.client.channels.cache.get(channelId);
-        
-        if (channel) {
-          try {
-            // Test if we can send a message
-            await channel.send('🧪 Test message from `/test-channels` command');
-            embed.addFields({
-              name: `${name.charAt(0).toUpperCase() + name.slice(1)} Channel`,
-              value: `✅ **Accessible**\n<#${channelId}>\nPermissions: OK`,
-              inline: true
-            });
-          } catch (error) {
-            embed.addFields({
-              name: `${name.charAt(0).toUpperCase() + name.slice(1)} Channel`,
-              value: `❌ **Permission Error**\n<#${channelId}>\nError: ${error.message}`,
-              inline: true
-            });
-          }
-        } else {
+      const channelId = config.discord.channelId;
+      const channel = this.client.channels.cache.get(channelId);
+
+      if (channel) {
+        try {
+          await channel.send('🧪 Test message from `/test-channels` command');
           embed.addFields({
-            name: `${name.charAt(0).toUpperCase() + name.slice(1)} Channel`,
-            value: `⚠️ **Channel Not Found**\nID: ${channelId}`,
+            name: 'Configured Channel',
+            value: `✅ **Accessible**\n<#${channelId}>\nPermissions: OK`,
+            inline: true
+          });
+        } catch (error) {
+          embed.addFields({
+            name: 'Configured Channel',
+            value: `❌ **Permission Error**\n<#${channelId}>\nError: ${error.message}`,
             inline: true
           });
         }
+      } else {
+        embed.addFields({
+          name: 'Configured Channel',
+          value: `⚠️ **Channel Not Found**\nID: ${channelId}`,
+          inline: true
+        });
       }
 
       await interaction.editReply({ embeds: [embed] });
@@ -1998,7 +1993,7 @@ class GeckoDiscordBot {
         await this.postScheduledTrending();
         embed.addFields({
           name: 'Trending Post',
-          value: '✅ **Tested Successfully**\nCheck the trending channel for the post',
+          value: '✅ **Tested Successfully**\nCheck the configured channel for the post',
           inline: true
         });
       } catch (error) {
@@ -2015,12 +2010,46 @@ class GeckoDiscordBot {
         await this.postScheduledGainers();
         embed.addFields({
           name: 'Gainers Post',
-          value: '✅ **Tested Successfully**\nCheck the gainers channel for the post',
+          value: '✅ **Tested Successfully**\nCheck the configured channel for the post',
           inline: true
         });
       } catch (error) {
         embed.addFields({
           name: 'Gainers Post',
+          value: `❌ **Error**: ${error.message}`,
+          inline: true
+        });
+      }
+
+      // Test fear & greed post
+      try {
+        console.log('🧪 Testing fear & greed scheduled post...');
+        await this.postScheduledFearGreed();
+        embed.addFields({
+          name: 'Fear & Greed Post',
+          value: '✅ **Tested Successfully**\nCheck the configured channel for the post',
+          inline: true
+        });
+      } catch (error) {
+        embed.addFields({
+          name: 'Fear & Greed Post',
+          value: `❌ **Error**: ${error.message}`,
+          inline: true
+        });
+      }
+
+      // Test dominance post
+      try {
+        console.log('🧪 Testing dominance scheduled post...');
+        await this.postScheduledDominance();
+        embed.addFields({
+          name: 'Dominance Post',
+          value: '✅ **Tested Successfully**\nCheck the configured channel for the post',
+          inline: true
+        });
+      } catch (error) {
+        embed.addFields({
+          name: 'Dominance Post',
           value: `❌ **Error**: ${error.message}`,
           inline: true
         });
@@ -2109,7 +2138,7 @@ class GeckoDiscordBot {
   // Scheduled Posting Methods
   async postScheduledTrending() {
     try {
-      const channelId = config.discord.channels.trending;
+      const channelId = config.discord.channelId;
       console.log(`🔍 Attempting to post trending to channel: ${channelId}`);
       
       const channel = this.client.channels.cache.get(channelId);
@@ -2133,10 +2162,16 @@ class GeckoDiscordBot {
 
         trendingData.slice(0, 10).forEach((coin, index) => {
           const item = coin.item || coin;
-          const priceBtc = item.price_btc ? `${item.price_btc.toFixed(8)} BTC` : 'N/A';
+          const priceDisplay = (() => {
+            if (typeof item.price_btc === 'number') return `${item.price_btc.toFixed(8)} BTC`;
+            if (typeof item.current_price === 'number') return `$${item.current_price.toLocaleString()}`;
+            if (typeof item.price === 'number') return `$${item.price.toLocaleString()}`;
+            if (typeof item.price_usd === 'number') return `$${item.price_usd.toLocaleString()}`;
+            return 'N/A';
+          })();
           embed.addFields({
             name: `${index + 1}. ${item.name} (${item.symbol?.toUpperCase() || 'N/A'})`,
-            value: `Rank: #${item.market_cap_rank ?? 'N/A'}\nPrice (BTC): ${priceBtc}\nScore: ${item.score ?? 'N/A'}`,
+            value: `Rank: #${item.market_cap_rank ?? 'N/A'}\nPrice: ${priceDisplay}`,
             inline: true
           });
         });
@@ -2151,7 +2186,7 @@ class GeckoDiscordBot {
 
   async postScheduledGainers() {
     try {
-      const channelId = config.discord.channels.gainers;
+      const channelId = config.discord.channelId;
       const channel = this.client.channels.cache.get(channelId);
     
     if (!channel) {
@@ -2188,7 +2223,7 @@ class GeckoDiscordBot {
 
   async postScheduledFearGreed() {
     try {
-      const channelId = config.discord.channels.fearGreed;
+      const channelId = config.discord.channelId;
       const channel = this.client.channels.cache.get(channelId);
       
       if (!channel) {
@@ -2222,7 +2257,7 @@ class GeckoDiscordBot {
 
   async postScheduledDominance() {
     try {
-      const channelId = config.discord.channels.dominance;
+      const channelId = config.discord.channelId;
       const channel = this.client.channels.cache.get(channelId);
       
       if (!channel) {

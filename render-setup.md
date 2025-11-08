@@ -22,46 +22,18 @@ gecko-bot/
 └── README.md
 ```
 
-## Step 2: Create Environment Variables
+## Step 2: Configure Discord
 
-Create a `.env` file locally with your Discord credentials:
-```env
-# Basic Discord Configuration
-DISCORD_TOKEN=your_discord_bot_token_here
-DISCORD_CHANNEL_ID=your_target_channel_id_here
-DISCORD_CLIENT_ID=your_bot_client_id_here
+### 🗝️ **Bot Token & Permissions:**
+- Create a bot in the Discord Developer Portal
+- Copy the **Bot Token** and **Client ID**
+- Invite the bot to your server with the required permissions (Send Messages, Embed Links)
 
-# Scheduled Post Channels (Optional - for separate channels)
-DISCORD_TRENDING_CHANNEL_ID=your_trending_channel_id_here
-DISCORD_GAINERS_CHANNEL_ID=your_gainers_channel_id_here
-DISCORD_FEAR_GREED_CHANNEL_ID=your_fear_greed_channel_id_here
-DISCORD_DOMINANCE_CHANNEL_ID=your_dominance_channel_id_here
-```
-
-## 🆕 New Features Added
-
-Your Gecko Bot now includes:
-
-### 🤖 **30+ Commands:**
-- Basic: `/price`, `/trending`, `/market`, `/search`
-- Market Data: `/volume`, `/marketcap`, `/supply`, `/rank`
-- Global Market: `/global`, `/fear-greed`, `/dominance`
-- Categories: `/gainers`, `/losers`, `/category`
-- Historical: `/chart`, `/ath`, `/atl`, `/performance`
-- Advanced: `/nft`, `/defi`, `/derivatives`, `/exchange-rates`
-- Utility: `/help`, `/status`, `/test-channels`
-
-### ⏰ **Automatic Scheduled Posts:**
-- **Trending**: Every 8 hours
-- **Gainers**: Daily at 9:00 AM UTC
-- **Fear & Greed**: Daily at 10:00 AM UTC
-- **Dominance**: Daily at 11:00 AM UTC
-
-### 📺 **Separate Channel Support:**
-Configure different channels for each scheduled post type or use the same channel for all.
+### 📺 **Channel Setup:**
+All bot activity (slash responses and scheduled posts) now lives in one channel. Set `DISCORD_CHANNEL_ID` to your chosen channel (defaults to `1423678922083537027` if not provided).
 
 ### 🛡️ **Advanced Rate Limiting:**
-- 15-second delays between API calls
+- 90-second delay between MCP calls (≈40 calls/hour)
 - Queue system for command processing
 - User-friendly rate limit messages
 
@@ -93,16 +65,8 @@ In the Render dashboard, go to **"Environment"** and add:
 |-----|-------|-------------|
 | `DISCORD_TOKEN` | `your_bot_token` | Your Discord bot token |
 | `DISCORD_CLIENT_ID` | `your_client_id` | Your Discord client ID |
-| `DISCORD_CHANNEL_ID` | `your_channel_id` | Target Discord channel ID |
+| `DISCORD_CHANNEL_ID` | `1423678922083537027` (or your channel) | Target Discord channel ID |
 | `NODE_ENV` | `production` | Environment setting |
-
-**Optional (for separate scheduled post channels):**
-| Key | Value | Description |
-|-----|-------|-------------|
-| `DISCORD_TRENDING_CHANNEL_ID` | `your_trending_channel_id` | Channel for trending posts (8h) |
-| `DISCORD_GAINERS_CHANNEL_ID` | `your_gainers_channel_id` | Channel for gainers posts (daily 9AM UTC) |
-| `DISCORD_FEAR_GREED_CHANNEL_ID` | `your_fear_greed_channel_id` | Channel for fear & greed posts (daily 10AM UTC) |
-| `DISCORD_DOMINANCE_CHANNEL_ID` | `your_dominance_channel_id` | Channel for dominance posts (daily 11AM UTC) |
 
 ### 3.4 Advanced Settings
 
@@ -159,9 +123,9 @@ If you see: `Error: Cannot find module '/opt/render/project/src/bot.js'`
 |----------|----------|-------------|
 | `DISCORD_TOKEN` | ✅ | Bot token from Discord Developer Portal |
 | `DISCORD_CLIENT_ID` | ✅ | Application ID from Discord Developer Portal |
-| `DISCORD_CHANNEL_ID` | ✅ | Channel ID where bot will operate |
+| `DISCORD_CHANNEL_ID` | ✅ | Channel ID where bot will operate (defaults to `1423678922083537027`) |
 | `BOT_PREFIX` | ❌ | Command prefix (default: `/`) |
-| `CHECK_INTERVAL_MINUTES` | ❌ | Price check interval (default: 5) |
+| `CHECK_INTERVAL_MINUTES` | ❌ | Price check interval (default: 30) |
 | `ENABLE_LOGGING` | ❌ | Enable logging (default: true) |
 
 ## Cost Breakdown
@@ -177,11 +141,9 @@ If you see: `Error: Cannot find module '/opt/render/project/src/bot.js'`
 - Faster cold starts
 
 ## Security Notes
-
-- Never commit `.env` files to Git
-- Use Render's environment variables
-- Keep Discord tokens secure
-- Regularly rotate tokens
+- Rotate your Discord bot token if exposed
+- Do not commit `.env` files to version control
+- Use Render secrets for sensitive values
 
 ## Support
 
